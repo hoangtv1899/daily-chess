@@ -1,7 +1,7 @@
 name: Update games
 on:
   schedule:
-    - cron: "17 */2 * * *"     # every 2 hours
+    - cron: "17 8 * * *"       # once a night, 12:17 AM Pacific (1:17 AM in summer)
   push:
     branches: [main]
   workflow_dispatch:            # adds a "Run workflow" button

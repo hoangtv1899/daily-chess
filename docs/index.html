@@ -307,7 +307,7 @@ function progress(){
   ${tally.some(x=>x.n)?tally.map(x=>`<div class="hb"><span>${esc(x.r)}</span><div><i style="width:${x.n/tt*100}%"></i></div><span>${x.n}</span></div>`).join(''):'<p>Tap a reason in Today and it is counted here.</p>'}
   <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
-  <p class="note">New games are added about every 2 hours. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
+  <p class="note">New games are added once a night, shortly after midnight Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
   $('bk').onclick=async()=>{
     const f=new File([backup()],`daily-chess-backup-${iso(new Date())}.json`,{type:'application/json'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}catch(e){if(e.name!=='AbortError')$('msg').textContent='The backup could not be saved.'}

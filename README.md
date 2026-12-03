@@ -8,8 +8,8 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 
 ## How it works
 
-Every 2 hours, GitHub looks for new games on Lichess and Chess.com, finds the mistakes with
-Stockfish and updates the page. Reasons and training progress stay on the phone and are never
+Once a night, shortly after midnight Pacific time, GitHub looks for new games on Lichess and
+Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
 uploaded. Opponents' names are not stored.
 
 A mistake counts when it drops the win chance by about 10 points or more in a game that is still
