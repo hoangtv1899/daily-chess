@@ -291,7 +291,7 @@ function train(o={}){
   }
   const show=st.miss>1,tg=st.sel?m.legal.filter(u=>u.startsWith(st.sel)).map(u=>u.slice(2,4)):null;
   draw($('b2'),{p:p0,white:W,click:true,sel:st.sel,tg,arrows:show?[[m.best,GREEN]]:[]});
-  $('p2').innerHTML=`<h2 class="ask ${st.fb.startsWith('Not')?'no':''}">${esc(st.fb||`${W?'White':'Black'} to move. Find the better move`)}</h2><p class="why">${esc(show?m.why:`In the game you played ${label(m,m.san)}.`)}</p>${dots(lv?`Level ${lv} of 7`:'New')}${show?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>'}`;
+  $('p2').innerHTML=`<h2 class="ask ${st.fb.startsWith('Not')?'no':''}">${esc(st.fb||`${W?'White':'Black'} to move. Find the better move`)}</h2>${show?`<p class="why">${esc(m.why)}</p>`:''}${dots(lv?`Level ${lv} of 7`:'New')}${show?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>'}`;
   $('p2').onclick=e=>{if(e.target.dataset.a==='show'){st.miss=2;st.sel=null;st.fb='Play the green arrow';train()}};
   $('b2').onclick=e=>{
     const sq=e.target.closest('.sq')?.dataset.sq;if(!sq)return;
