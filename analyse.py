@@ -1,0 +1,246 @@
+"""Find the key mistakes in each new game and explain them. Needs python-chess and Stockfish."""
+import datetime as dt
+import io
+import json
+import math
+import os
+import re
+import shutil
+from zoneinfo import ZoneInfo
+
+import chess
+import chess.engine
+import chess.pgn
+
+from download import HERE, NEW, load_data, save_data
+
+MIN_DROP = 10      # a mistake costs at least this many points of win chance
+CALM = 3           # calm moves in a row that separate one event from the next
+DEPTH, DEEP = 16, 18
+VALUE = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
+NAME = {1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen'}
+COUNT = {1: 'a', 2: 'two', 3: 'three', 4: 'four'}
+
+
+def win_chance(score, me):
+    cp = score.pov(me).score(mate_score=100000)
+    if abs(cp) >= 99000:
+        return 100.0 if cp > 0 else 0.0
+    cp = max(-2000, min(2000, cp))
+    return 50 + 50 * (2 / (1 + math.exp(-0.00368208 * cp)) - 1)
+
+
+def play_through(eng, game, me, base, inc):
+    """One row per half-move, with my win chance before and after it."""
+    def look(b):
+        if b.is_game_over():
+            return (50.0 if not b.is_checkmate() else 0.0 if b.turn == me else 100.0), None
+        info = eng.analyse(b, chess.engine.Limit(depth=DEPTH))
+        return win_chance(info['score'], me), info['pv'][0]
+
+    board, clock, rows = game.board(), {True: base, False: base}, []
+    before, best = look(board)
+    for node in game.mainline():
+        prior, mover = board.copy(), board.turn
+        board.push(node.move)
+        after, reply = look(board)
+        left, spent = node.clock(), None
+        if left is not None:
+            spent = max(0, round(clock[mover] - left + inc, 1))
+            clock[mover] = left
+        rows.append({'board': prior, 'move': node.move, 'mine': mover == me, 'before': before, 'after': after,
+                     'best': best, 'spent': spent, 'clk': left, 'ply': node.ply()})
+        before, best = after, reply
+    return rows
+
+
+def events(rows):
+    """Group mistakes that belong together, so that each event is shown once."""
+    out = []
+    for i, r in enumerate(rows):
+        if not (r['mine'] and r['before'] - r['after'] >= MIN_DROP and r['before'] >= 20
+                and r['after'] <= 80 and r['best'] != r['move']):
+            continue
+        if out:
+            j, run, calm = out[-1][-1], 0, 0
+            for x in rows[j + 1:i]:
+                if abs(x['after'] - x['before']) >= 10:
+                    run = 0
+                elif x['mine']:
+                    run += 1
+                    calm = max(calm, run)
+            if calm < CALM or (r['best'] == rows[j]['best'] and i - j <= 20):
+                out[-1].append(i)
+                continue
+        out.append([i])
+    return out
+
+
+def material(board, line, me):
+    """(points I gain or lose along the line, the same in words), read at a quiet point."""
+    b, hist = board.copy(), []
+    for m in line[:10]:
+        taken = 1 if b.is_en_passant(m) else b.piece_type_at(m.to_square) if b.is_capture(m) else None
+        hist.append((b.turn == me, taken, bool(m.promotion)))
+        b.push(m)
+    quiet = [k for k in range(1, len(hist) + 1) if (hist[k][1] is None if k < len(hist) else hist[k - 1][1] is None)]
+    won, lost, queens = [], [], set()
+    for mine, taken, promoted in hist[:quiet[-1] if quiet else 0]:
+        if taken:
+            (won if mine else lost).append(taken)
+        if promoted:
+            queens.add(mine)
+    for p in list(won):                                   # equal trades cancel out
+        q = next((x for x in lost if VALUE[x] == VALUE[p]), None)
+        if q:
+            won.remove(p)
+            lost.remove(q)
+    points = sum(VALUE[p] for p in won) - sum(VALUE[p] for p in lost)
+    if len(queens) == 1:
+        return (points + 8, 'gets you a new queen') if True in queens else (points - 8, 'lets a pawn become a queen')
+    if not points:
+        return 0, ''
+    say = lambda ps: ' and '.join(f"{COUNT.get(ps.count(t), ps.count(t))} {NAME[t]}{'s' if ps.count(t) > 1 else ''}"
+                                  for t in sorted(set(ps), key=lambda t: -VALUE[t]))
+    big, small = (won, lost) if points > 0 else (lost, won)
+    if [VALUE[p] for p in big] == [5] and [VALUE[p] for p in small] == [3]:
+        what = 'the exchange'
+    elif small and (len(set(big)) > 1 or len(set(small)) > 1):
+        if abs(points) < 2:
+            return 0, ''
+        what = 'material'
+    else:
+        what = say(big) + (f' for {say(small)}' if small else '')
+    return points, ('wins ' if points > 0 else 'loses ') + what
+
+
+def threat(board, move):
+    """', which attacks your queen' and the like, or '' when the move attacks nothing important."""
+    b = board.copy()
+    b.push(move)
+    if b.is_check():
+        return ', which is check'
+    piece = b.piece_at(move.to_square)
+    if b.is_attacked_by(b.turn, move.to_square) and not b.is_attacked_by(piece.color, move.to_square):
+        return ''
+    hit = [b.piece_type_at(s) for s in b.attacks(move.to_square) if b.color_at(s) == b.turn and b.piece_type_at(s) in (2, 3, 4, 5)
+           and (VALUE[b.piece_type_at(s)] > VALUE[piece.piece_type] or not b.is_attacked_by(b.turn, s))]
+    return f', which attacks your {NAME[max(hit, key=lambda t: VALUE[t])]}' if hit else ''
+
+
+def state(p):
+    return 'a winning' if p >= 85 else 'a better' if p >= 60 else 'an equal' if p > 40 else 'a worse' if p > 15 else 'a losing'
+
+
+def explain(b, mv, pv, ref, best_score, after_score, before, after):
+    me, us, bs = b.turn, b.san(mv), b.san(pv[0])
+    b2 = b.copy()
+    b2.push(mv)
+    rs = b2.san(ref[0]) if ref else ''
+    gain, gain_text = material(b, pv, me)
+    mine, mine_text = material(b, [mv] + ref, me)
+    mate, mated = best_score.pov(me).mate(), after_score.pov(me).mate() if after_score else None
+    out = []
+    if b2.is_stalemate():
+        out.append(f'{us} is stalemate, so the game ends in a draw.')
+    elif mated is not None and mated < 0:
+        out.append(f'{us} allows mate in {-mated}, starting with {rs}.' if mated > -5 else f'{us} allows a forced mate, starting with {rs}.')
+    elif mine < 0 and mine < gain:
+        out.append(f'{us} {mine_text} after {rs}.')
+    if mate is not None and mate > 0:
+        out.append(f'{bs} is checkmate.' if mate == 1 else f'{bs} forces mate in {mate}.')
+    elif gain >= 1 and gain > mine:
+        out.append(f'{bs} {gain_text}.')
+    if not out:
+        a, c = state(before), state(after)
+        out.append(f'{us} turns {a} position into {c} one.' if a != c else f'{us} gives away some of your chances.')
+        if rs:
+            out.append(f'The best reply is {rs}{threat(b2, ref[0])}.')
+    return ' '.join(out)
+
+
+def moment(eng, row):
+    """A closer look at one mistake. Returns None if it turns out to be small."""
+    b, mv = row['board'], row['move']
+    me = b.turn
+    infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=DEEP), multipv=5) if i.get('pv')]
+    pv, before = infos[0]['pv'], win_chance(infos[0]['score'], me)
+    b2, ref, score = b.copy(), [], None
+    b2.push(mv)
+    if b2.is_game_over():
+        after = 50.0
+    else:
+        info = eng.analyse(b2, chess.engine.Limit(depth=DEEP))
+        ref, score = info['pv'], info['score']
+        after = win_chance(score, me)
+    drop = before - after
+    if drop < MIN_DROP - 2 or pv[0] == mv:
+        return None
+    near = max(3, min(5, drop / 2))                       # how close a move must be to count as also good
+
+    def line(moves):
+        x, res = b.copy(), []
+        for m in moves[:8]:
+            res.append(f'{x.san(m)} {m.uci()}')
+            x.push(m)
+        return res
+    return {'ply': row['ply'], 'no': b.fullmove_number, 'fen': b.fen(), 'uci': mv.uci(), 'san': b.san(mv),
+            'best': pv[0].uci(), 'bestSan': b.san(pv[0]), 'before': round(before), 'after': round(after),
+            'spent': row['spent'], 'clk': row['clk'],
+            'why': explain(b, mv, pv, ref, infos[0]['score'], score, before, after),
+            'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
+            'legal': [m.uci() for m in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
+
+
+def analyse_game(eng, item, cfg, zone):
+    game = chess.pgn.read_game(io.StringIO(item['pgn']))
+    h, names = game.headers, {cfg['lichess'].lower(), cfg['chesscom'].lower()}
+    white = h['White'].lower() in names
+    tc = re.match(r'(\d+)(?:\+(\d+))?$', h.get('TimeControl', ''))
+    base, inc = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
+    start = dt.datetime.strptime(f"{h['UTCDate']} {h['UTCTime']}", '%Y.%m.%d %H:%M:%S').replace(tzinfo=dt.timezone.utc)
+    rows = play_through(eng, game, chess.WHITE if white else chess.BLACK, base, inc)
+    cost = lambda i: rows[i]['before'] - rows[i]['after']
+    found = []
+    for ev in events(rows):
+        top = max(cost(i) for i in ev)
+        m = moment(eng, rows[next(i for i in ev if cost(i) >= top - 5)])   # the earliest of the costliest
+        if m:
+            found.append(m)
+    found = sorted(found, key=lambda m: m['after'] - m['before'])[:cfg['moments_per_game']]
+    for m in found:
+        m['id'] = f"{item['id']}-{m['ply']}"
+    link = h.get('Link') or h.get('Site', '')
+    local = start.astimezone(zone)
+    res = 'Draw' if h['Result'] == '1/2-1/2' else 'Win' if (h['Result'] == '1-0') == white else 'Loss'
+    return {'id': item['id'], 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
+            'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
+            'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
+            'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
+            'moments': sorted(found, key=lambda m: m['ply'])}
+
+
+def main():
+    with open(os.path.join(HERE, 'settings.json'), encoding='utf-8') as f:
+        cfg = json.load(f)
+    with open(NEW, encoding='utf-8') as f:
+        new = json.load(f)
+    data, zone = load_data(), ZoneInfo(cfg['timezone'])
+    eng = chess.engine.SimpleEngine.popen_uci(os.environ.get('STOCKFISH_PATH') or shutil.which('stockfish') or '/usr/games/stockfish')
+    eng.configure({'Threads': min(4, os.cpu_count() or 1), 'Hash': 256})
+    try:
+        for n, item in enumerate(new, 1):
+            try:
+                g = analyse_game(eng, item, cfg, zone)
+            except (KeyError, ValueError, AttributeError) as e:
+                print(f"{item['id']}: skipped ({e!r})")
+                continue
+            data['games'].append(g)
+            save_data(data)                                # keep what is done if the job stops early
+            print(f"{n}/{len(new)} {g['day']} {g['res']} {[m['san'] for m in g['moments']]}", flush=True)
+    finally:
+        eng.quit()
+
+
+if __name__ == '__main__':
+    main()

@@ -1,4 +1,28 @@
 # Daily chess
 
-A page for going over the day's chess mistakes on a phone. For now this only tests whether
-GitHub can download the games. The answer is saved in `result.json`.
+A phone page for going over the day's chess mistakes, at <https://hoangtv1899.github.io/daily-chess/>.
+
+- **Today** shows up to three key mistakes per game, the better move and a short reason.
+- **Train** brings the better moves back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months.
+- **Progress** shows the mistakes per game and how long the thinking time was before them.
+
+## How it works
+
+Every 2 hours, GitHub looks for new games on Lichess and Chess.com, finds the mistakes with
+Stockfish and updates the page. Reasons and training progress stay on the phone and are never
+uploaded. Opponents' names are not stored.
+
+A mistake counts when it drops the win chance by about 10 points or more in a game that is still
+open. Mistakes that belong together count once. Two mistakes belong together when there are fewer
+than 3 calm moves in a row between them, or when the same best move was missed both times.
+
+| File | What it does |
+|---|---|
+| `settings.json` | usernames, first day, time zone and number of mistakes per game |
+| `download.py` | finds new games |
+| `analyse.py` | finds and explains the mistakes |
+| `docs/` | the page itself |
+
+## Credits
+
+Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0. Analysis by Stockfish, with python-chess.
