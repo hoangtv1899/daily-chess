@@ -1,0 +1,31 @@
+{
+  "tested": "2026-12-03 20:09 UTC",
+  "where": "GitHub",
+  "chesscom_list": {
+    "status": 200,
+    "bytes": 1526,
+    "seconds": 0.09,
+    "months": 24
+  },
+  "chesscom_month": {
+    "status": 200,
+    "bytes": 15446,
+    "seconds": 0.05,
+    "games": 4,
+    "with_clocks": 4,
+    "newest": "12-03 18:40 UTC"
+  },
+  "lichess": {
+    "status": 200,
+    "bytes": 8521,
+    "seconds": 0.32,
+    "games": 3
+  },
+  "stockfish": {
+    "name": "Stockfish 17.1",
+    "cpus": 4,
+    "half_moves": 58,
+    "seconds_for_one_game": 17.9
+  },
+  "verdict": "both downloads work"
+}
