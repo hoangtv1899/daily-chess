@@ -2,8 +2,9 @@
 
 A phone page for going over the day's chess mistakes, at <https://hoangtv1899.github.io/daily-chess/>.
 
-- **Today** shows up to three key mistakes per game, the better move and a short reason.
-- **Train** brings the better moves back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months.
+- **Train** opens first. It shows each mistake without the answer, and explains it after you find the
+  better move. Moves come back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months.
+- **Today** goes over the games of a day, with up to three key mistakes per game.
 - **Progress** shows the mistakes per game and how long the thinking time was before them.
 
 ## How it works

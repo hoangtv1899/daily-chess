@@ -93,6 +93,12 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .ask{font-size:19px;min-height:30px}
 .ok{color:var(--green)}
 .no{color:var(--red)}
+.rowx{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:50px}
+.rowx .btn{min-width:112px}
+.rowx .ask{min-height:26px}
+.rowx .lv{gap:4px}
+.rowx .lv i{width:10px}
+.rowx .lv span{white-space:nowrap}
 .lv{display:flex;gap:5px;align-items:center;font-size:14px;color:var(--soft);min-height:22px}
 .lv i{width:16px;height:8px;border-radius:2px;background:var(--tint);box-shadow:inset 0 0 0 1px var(--line)}
 .lv i.f{background:var(--cobalt);box-shadow:none}
@@ -132,6 +138,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .rs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .rs button{font-size:15px}
 }
+@media(max-width:679px){#p2{min-height:236px}}
 @media(max-height:640px) and (max-width:679px){.chance{display:none}}
 @media(prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -159,7 +166,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
   </section>
   <section class="view gut" id="progress" hidden></section>
 </main>
-<nav class="tabs" aria-label="Screens"><button data-tab="today">Today</button><button data-tab="train" id="tb">Train</button><button data-tab="progress">Progress</button></nav>
+<nav class="tabs" aria-label="Screens"><button data-tab="train" id="tb">Train</button><button data-tab="today">Today</button><button data-tab="progress">Progress</button></nav>
 </div>
 
 <script src="pieces.js"></script>
@@ -172,7 +179,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
-const st={tab:'today',day:'',i:0,line:null,k:0,q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
+const st={tab:'train',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards'])if(s[k])st[k]=s[k]}catch(e){}
 const keep=()=>({reasons:st.reasons,seen:st.seen,cards:st.cards});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch(e){}};
@@ -217,6 +224,20 @@ function apply(p,u){
 }
 const RED='#cf2418',GREEN='#0a8a48',START='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
 
+// ---- shared by Today and Train: the two moves, their lines and the reason buttons
+const num=(m,j)=>{const ply=m.ply+j;return ply%2?`${(ply+1)/2}. `:j===0?`${ply/2}... `:''};
+function lines(m,v){const p0=m.fen.split(' ')[0];if(!v.line)return{p:p0};const L=m[v.line].map(x=>x.split(' ')[1]),cur=v.k?L[v.k-1]:null;return{p:L.slice(0,v.k).reduce((x,u)=>apply(x,u),p0),cur,last:cur?[cur.slice(0,2),cur.slice(2,4)]:null}}
+const pairHTML=(m,v)=>`<div class="two"><button class="mv bad" data-ln="yours" aria-pressed="${v.line==='yours'}"><small>You played<span>${secs(m.spent)}</span></small><strong>${esc(label(m,m.san))}</strong></button><button class="mv good" data-ln="better" aria-pressed="${v.line==='better'}"><small>Better</small><strong>${esc(label(m,m.bestSan))}</strong></button></div>`;
+const stepHTML=(m,v,close)=>`<p class="line">${m[v.line].map((x,j)=>`<span class="${j===v.k-1?'on':''}">${num(m,j)}${esc(x.split(' ')[0])}</span>`).join(' ')}</p><div class="steps"><button class="btn" data-a="back" aria-label="Back one move">‹</button><button class="btn" data-a="fwd" aria-label="Forward one move">›</button><button class="btn" data-a="close">${close}</button></div>`;
+const reasonHTML=m=>`<div class="rs" role="group" aria-label="Why did you miss it in the game?">${REASONS.map((r,j)=>`<button data-r="${j}" aria-pressed="${st.reasons[m.id]===j}">${esc(r)}</button>`).join('')}</div>`;
+function tap(b,m,v,again){
+  const d=b.dataset;
+  if(d.ln){mark(m);const same=v.line===d.ln;v.line=same?null:d.ln;v.k=same?0:1;again(!same)}
+  else if(d.r){mark(m);const r=+d.r;if(st.reasons[m.id]===r)delete st.reasons[m.id];else st.reasons[m.id]=r;save();again()}
+  else if(d.a==='back'){v.k=Math.max(0,v.k-1);again()}
+  else if(d.a==='fwd'){if(v.k<m[v.line].length){v.k++;again(true)}}
+  else if(d.a==='close'){v.line=null;v.k=0;again()}
+}
 function today(slide){
   const L=list(),done=st.i>=L.length,m=L.length?L[Math.min(st.i,L.length-1)]:null,W=!m||m.g.color==='white';
   $('count').textContent=done?'Done':`${st.i+1} of ${L.length}`;
@@ -226,64 +247,59 @@ function today(slide){
   if(done){
     const gs=DATA.filter(g=>g.day===st.day),clean=gs.filter(g=>!g.moments.length),bad=Object.entries(PROBLEMS);
     draw($('b1'),{p:m?m.fen.split(' ')[0]:START,white:W});
-    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc(gameText(g))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([s,d])=>`<p class="warn">${esc(s)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
+    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc(gameText(g))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([x,d])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
     $('p1').onclick=e=>{if(e.target.id==='goTrain')open('train')};
     return;
   }
-  const ln=st.line&&m[st.line],p0=m.fen.split(' ')[0],cur=ln&&st.k?ln[st.k-1].split(' ')[1]:null;
-  const p=ln?ln.slice(0,st.k).reduce((x,s)=>apply(x,s.split(' ')[1]),p0):p0;
-  draw($('b1'),{p,white:W,arrows:ln?[]:[[m.uci,RED],[m.best,GREEN]],last:cur?[cur.slice(0,2),cur.slice(2,4)]:null,slide:slide&&cur?cur:null});
+  const v=st.v,x=lines(m,v);
+  draw($('b1'),{p:x.p,white:W,arrows:v.line?[]:[[m.uci,RED],[m.best,GREEN]],last:x.last,slide:slide?x.cur:null});
   $('b1').setAttribute('aria-label',`Board before ${label(m,m.san)}. Better was ${m.bestSan}.`);
-  const num=j=>{const ply=m.ply+j;return ply%2?`${(ply+1)/2}. `:j===0?`${ply/2}... `:''};
-  $('p1').innerHTML=`<div class="two"><button class="mv bad" data-ln="yours" aria-pressed="${st.line==='yours'}"><small>You played<span>${secs(m.spent)}</span></small><strong>${esc(label(m,m.san))}</strong></button><button class="mv good" data-ln="better" aria-pressed="${st.line==='better'}"><small>Better</small><strong>${esc(label(m,m.bestSan))}</strong></button></div>`
-  +(ln?`<p class="line">${ln.map((x,j)=>`<span class="${j===st.k-1?'on':''}">${num(j)}${esc(x.split(' ')[0])}</span>`).join(' ')}</p><div class="steps"><button class="btn" id="back" aria-label="Back one move">‹</button><button class="btn" id="fwd" aria-label="Forward one move">›</button><button class="btn" id="close">Back to the mistake</button></div>`
-  :`<p class="why">${esc(m.why)}</p><div class="chance"><span>Win chance <b>${m.before}% → ${m.after}%</b></span><div class="bar"><i style="left:0;width:${m.after}%;background:var(--cobalt)"></i><i style="left:${m.after}%;width:${Math.max(0,m.before-m.after)}%;background:var(--red);opacity:.55"></i></div></div><div class="rs" role="group" aria-label="Why did you miss it?">${REASONS.map((r,j)=>`<button data-r="${j}" aria-pressed="${st.reasons[m.id]===j}">${esc(r)}</button>`).join('')}</div>`);
-  $('p1').onclick=e=>{
-    const b=e.target.closest('button');if(!b)return;
-    if(b.dataset.ln){mark(m);const same=st.line===b.dataset.ln;st.line=same?null:b.dataset.ln;st.k=same?0:1;today(!same)}
-    else if(b.dataset.r){mark(m);const r=+b.dataset.r;if(st.reasons[m.id]===r)delete st.reasons[m.id];else st.reasons[m.id]=r;save();today()}
-    else if(b.id==='back'){st.k=Math.max(0,st.k-1);today()}
-    else if(b.id==='fwd'){if(st.k<ln.length){st.k++;today(true)}}
-    else if(b.id==='close'){st.line=null;st.k=0;today()}
-  };
+  $('p1').innerHTML=pairHTML(m,v)+(v.line?stepHTML(m,v,'Back to the mistake'):`<p class="why">${esc(m.why)}</p><div class="chance"><span>Win chance <b>${m.before}% → ${m.after}%</b></span><div class="bar"><i style="left:0;width:${m.after}%;background:var(--cobalt)"></i><i style="left:${m.after}%;width:${Math.max(0,m.before-m.after)}%;background:var(--red);opacity:.55"></i></div></div>`+reasonHTML(m));
+  $('p1').onclick=e=>{const b=e.target.closest('button');if(b)tap(b,m,v,today)};
 }
-function move(d){const L=list();if(d>0&&L[st.i])mark(L[st.i]);st.i=Math.max(0,Math.min(L.length,st.i+d));st.line=null;st.k=0;names();today()}
-function pick(d){const L=onDay(d),j=L.findIndex(m=>!st.seen[m.id]);Object.assign(st,{day:d,i:j<0?L.length:j,line:null,k:0})}
+function move(d){const L=list();if(d>0&&L[st.i])mark(L[st.i]);st.i=Math.max(0,Math.min(L.length,st.i+d));st.v={line:null,k:0};names();today()}
+function pick(d){const j=onDay(d).findIndex(m=>!st.seen[m.id]);Object.assign(st,{day:d,i:Math.max(0,j),v:{line:null,k:0}})}
 
-// ---- training: a move returns after 4 hours, 1 day, 3 days and so on. A miss starts it again.
-function queue(){const now=Date.now();return[...all.filter(m=>st.cards[m.id]&&st.cards[m.id].d<=now).sort((a,b)=>st.cards[a.id].d-st.cards[b.id].d),...all.filter(m=>st.seen[m.id]&&!st.cards[m.id])]}
+// ---- training: find the move first, then see why. A move returns after 4 hours, 1 day, 3 days
+// and so on. A miss starts it again. Moves that are due come first, then new ones, newest day first.
+function queue(){const now=Date.now();return[...all.filter(m=>st.cards[m.id]&&st.cards[m.id].d<=now).sort((a,b)=>st.cards[a.id].d-st.cards[b.id].d),...days.flatMap(d=>onDay(d).filter(m=>!st.cards[m.id]))]}
 function badge(){const n=queue().length;$('tb').textContent=n?`Train (${n})`:'Train'}
 function dueText(t){const d=new Date(t),c=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}),x=iso(d);return x===iso(new Date())?'today at '+c:x===iso(new Date(Date.now()+864e5))?'tomorrow at '+c:'on '+fmt(x)}
 function enter(practice){st.practice=!!practice;st.q=(practice?all.filter(m=>st.cards[m.id]):queue()).map(m=>m.id);st.t=0;st.phase=''}
 function train(o={}){
   const m=byId[st.q[st.t]];
   if(!m){
-    const cards=all.filter(x=>st.cards[x.id]),next=Math.min(...cards.map(x=>st.cards[x.id].d)),fresh=unseen(all).length,x=m||byId[st.q[st.q.length-1]]||all[all.length-1];
+    const cards=all.filter(x=>st.cards[x.id]),next=Math.min(...cards.map(x=>st.cards[x.id].d)),x=byId[st.q[st.q.length-1]]||all[all.length-1];
     $('tcount').textContent=st.q.length?'Done':'';$('tgame').textContent='';
     draw($('b2'),{p:x?x.fen.split(' ')[0]:START,white:!x||x.g.color==='white'});
-    $('p2').innerHTML=`<h2 style="font-size:24px">${st.q.length?'Done for now':'Nothing to train right now'}</h2><p>${cards.length?`Your next move comes back ${dueText(Math.max(next,Date.now()))}.`:'Review a moment in Today first. It then shows up here.'}</p><div class="bts">${fresh?`<button class="btn pri" data-a="review">Review ${fresh} new</button>`:''}${cards.length?'<button class="btn" data-a="practice">Practice anyway</button>':''}</div>`;
+    $('p2').innerHTML=`<h2 style="font-size:24px">${st.q.length?'Done for now':'Nothing to train right now'}</h2><p>${cards.length?`Your next move comes back ${dueText(Math.max(next,Date.now()))}.`:'New mistakes show up here after your games.'}</p><div class="bts"><button class="btn pri" data-a="today">Go over your games</button>${cards.length?'<button class="btn" data-a="practice">Practice anyway</button>':''}</div>`;
     $('b2').onclick=null;
-    $('p2').onclick=e=>{const a=e.target.dataset.a;if(a==='practice'){enter(true);train()}else if(a==='review'){pick([...days].find(d=>unseen(onDay(d)).length));open('today')}};
+    $('p2').onclick=e=>{const a=e.target.dataset.a;if(a==='practice'){enter(true);train()}else if(a==='today')open('today')};
     return;
   }
-  const c=st.cards[m.id],lv=c?c.l:0;
-  if(!st.phase){st.phase=c?'try':'learn';st.miss=0;st.sel=null;st.fb=''}
-  const W=m.g.color==='white',p0=m.fen.split(' ')[0],right=st.phase==='right',show=st.phase==='learn'||(st.phase==='try'&&st.miss>1);
+  if(!st.phase){st.phase='try';st.miss=0;st.sel=null;st.fb='';st.w={line:null,k:0}}
+  const lv=st.cards[m.id]?st.cards[m.id].l:0,W=m.g.color==='white',p0=m.fen.split(' ')[0],v=st.w;
+  const dots=t=>`<div class="lv">${GAPS.map((g,j)=>`<i class="${j<lv?'f':''}"></i>`).join('')}<span>${t}</span></div>`;
   $('tcount').textContent=`${st.t+1} of ${st.q.length}`;$('tgame').textContent=`${fmt(m.g.day)} vs ${m.g.elo}, move ${m.no}`;
-  const tg=st.sel?m.legal.filter(u=>u.startsWith(st.sel)).map(u=>u.slice(2,4)):null;
-  draw($('b2'),{p:right?apply(p0,st.u):p0,white:W,click:st.phase==='try',sel:st.sel,tg,arrows:show?[[m.best,GREEN]]:[],last:right?[st.u.slice(0,2),st.u.slice(2,4)]:null,slide:o.u||null});
-  $('p2').innerHTML=`<h2 class="ask ${right?'ok':st.fb?'no':''}">${esc(right?(st.u===m.best?`Correct, ${label(m,m.bestSan)}`:`Also good. First choice is ${m.bestSan}`):st.fb||(st.phase==='learn'?`Learn this move, ${label(m,m.bestSan)}`:`${W?'White':'Black'} to move. Find the better move`))}</h2>`
-  +`<p class="why">${esc(st.phase==='try'&&!show?`In the game you played ${label(m,m.san)}.`:m.why)}</p>`
-  +`<div class="lv">${GAPS.map((g,j)=>`<i class="${j<lv?'f':''}"></i>`).join('')}<span>${right&&!st.practice?`Comes back in ${GAPS[lv-1][1]}`:lv?`Level ${lv} of 7`:'New'}</span></div>`
-  +`<div class="bts">${st.phase==='learn'?'<button class="btn pri" data-a="try">Now you try</button>':right?'<button class="btn pri" data-a="next">Next</button>':'<button class="btn" data-a="show">Show me</button>'}</div>`;
-  $('p2').onclick=e=>{const a=e.target.dataset.a;if(a==='try'){st.phase='try';train()}else if(a==='show'){st.miss=2;st.fb='';train()}else if(a==='next'){st.t++;st.phase='';train()}};
+  if(st.phase==='right'){
+    const x=lines(m,v);
+    draw($('b2'),{p:v.line?x.p:apply(p0,st.u),white:W,last:v.line?x.last:[st.u.slice(0,2),st.u.slice(2,4)],slide:o.u||(o.slide?x.cur:null)});
+    $('b2').onclick=null;
+    $('p2').innerHTML=`<div class="rowx"><div><h2 class="ask ok">${st.u!==m.best?'Also good':st.miss?'That is the move':'Correct'}</h2>${dots(st.practice?'Practice':`Back in ${GAPS[lv-1][1]}`)}</div><button class="btn pri" data-a="next">Next</button></div>`+pairHTML(m,v)+(v.line?stepHTML(m,v,'Close'):`<p class="why">${esc(m.why)}</p>`+reasonHTML(m));
+    $('p2').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='next'){st.t++;st.phase='';train()}else tap(b,m,v,x=>train({slide:x}))};
+    return;
+  }
+  const show=st.miss>1,tg=st.sel?m.legal.filter(u=>u.startsWith(st.sel)).map(u=>u.slice(2,4)):null;
+  draw($('b2'),{p:p0,white:W,click:true,sel:st.sel,tg,arrows:show?[[m.best,GREEN]]:[]});
+  $('p2').innerHTML=`<h2 class="ask ${st.fb.startsWith('Not')?'no':''}">${esc(st.fb||`${W?'White':'Black'} to move. Find the better move`)}</h2><p class="why">${esc(show?m.why:`In the game you played ${label(m,m.san)}.`)}</p>${dots(lv?`Level ${lv} of 7`:'New')}${show?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>'}`;
+  $('p2').onclick=e=>{if(e.target.dataset.a==='show'){st.miss=2;st.sel=null;st.fb='Play the green arrow';train()}};
   $('b2').onclick=e=>{
-    const sq=e.target.closest('.sq')?.dataset.sq;if(!sq||st.phase!=='try')return;
+    const sq=e.target.closest('.sq')?.dataset.sq;if(!sq)return;
     const hit=st.sel&&m.legal.filter(u=>u.startsWith(st.sel+sq));
     if(hit&&hit.length){
       const u=hit.find(x=>x[4]==='q')||hit[0];st.sel=null;
       if(m.accept.includes(u)){
-        st.u=u;st.phase='right';
+        st.u=u;st.phase='right';mark(m);
         if(!st.practice){const l=st.miss?1:Math.min(7,lv+1);st.cards[m.id]={l,d:Date.now()+GAPS[l-1][0]*HOUR};save();badge()}
         train({u});
       }else{st.miss++;st.fb=st.miss>1?'Not that one. Play the green arrow':'Not that one. Try again';train();const b=$('b2');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
@@ -335,16 +351,18 @@ function use(d){
   for(const g of DATA)for(const m of g.moments){m.g=g;all.push(m);byId[m.id]=m}
   days=[...new Set(DATA.map(g=>g.day))].sort().reverse();
   if(first||!days.includes(st.day))pick(days.find(x=>unseen(onDay(x)).length)||days[0]);
+  if(first)enter();
   return true;
 }
 async function load(){
   const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);
-  if(use(await r.json()))go();
+  if(use(await r.json()))go();else badge();
+  if(st.tab==='train'&&!byId[st.q[st.t]]&&queue().length){enter();go()}
 }
 $('day').onchange=e=>{pick(e.target.value);go()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
 document.querySelector('.tabs').onclick=e=>{const t=e.target.closest('button')?.dataset.tab;if(t)open(t)};
-addEventListener('keydown',e=>{if(st.tab!=='today'||e.target.tagName==='SELECT')return;const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d)return;if(st.line)$(d>0?'fwd':'back')?.click();else move(d)});
+addEventListener('keydown',e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d||st.tab==='progress'||e.target.tagName==='SELECT')return;const t=st.tab==='today';if((t?st.v:st.w).line)$(t?'p1':'p2').querySelector(`[data-a=${d>0?'fwd':'back'}]`)?.click();else if(t)move(d)});
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stamp)load().catch(()=>{})});
 load().then(()=>{$('loading').hidden=true;document.querySelector('.app').hidden=false}).catch(()=>{$('loading').textContent='Your games could not be loaded. Check your connection and open the page again.'});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
