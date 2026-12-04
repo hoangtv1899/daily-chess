@@ -160,6 +160,16 @@ def explain(b, mv, pv, ref, best_score, after_score, before, after):
     return ' '.join(out)
 
 
+def kind_of(why):
+    """'allowed' when your move let the opponent win material or mate, 'missed' when you had a
+    tactic, else 'strategy'. Read from the reason explain() wrote, so label and reason always agree."""
+    if re.search(r' (allows|is stalemate|loses |lets a pawn)', why.split('. ')[0]):
+        return 'allowed'
+    if re.search(r' (wins |forces mate|is checkmate|gets you a new queen)', why):
+        return 'missed'
+    return 'strategy'
+
+
 def continuation(eng, b, best):
     """After the best move: the reply, then the next move, while there is only one good move.
     Each step is {'o': reply, 's': next move, 'a': moves that also count, 'l': legal moves}."""
@@ -206,6 +216,7 @@ def moment(eng, row):
     drop = before - after
     if drop < MIN_DROP - 2 or pv[0] == mv:
         return None
+    why = explain(b, mv, pv, ref, infos[0]['score'], score, before, after)
     near = max(3, min(5, drop / 2))                       # how close a move must be to count as also good
 
     def line(moves):
@@ -218,7 +229,7 @@ def moment(eng, row):
             'best': pv[0].uci(), 'bestSan': b.san(pv[0]), 'before': round(before), 'after': round(after),
             'spent': row['spent'], 'clk': row['clk'], 'prev': b.peek().uci() if b.move_stack else None,
             'cont': continuation(eng, b, pv[0]),
-            'why': explain(b, mv, pv, ref, infos[0]['score'], score, before, after),
+            'why': why, 'kind': kind_of(why),
             'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
             'legal': [m.uci() for m in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
 
@@ -244,7 +255,7 @@ def analyse_game(eng, item, cfg, zone):
     link = h.get('Link') or h.get('Site', '')
     local = start.astimezone(zone)
     res = 'Draw' if h['Result'] == '1/2-1/2' else 'Win' if (h['Result'] == '1-0') == white else 'Loss'
-    return {'id': item['id'], 'v': VERSION, 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
+    return {'id': item['id'], 'v': VERSION, 'base': base, 'inc': inc, 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
             'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
             'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
@@ -252,15 +263,21 @@ def analyse_game(eng, item, cfg, zone):
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (the last move, the follow-up moves) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
         m = todo.get(node.ply())
         if m and board.fen() == m['fen']:
-            m['prev'] = board.peek().uci() if board.move_stack else None
-            m['cont'] = continuation(eng, board.copy(), chess.Move.from_uci(m['best']))
+            if 'prev' not in m:
+                m['prev'] = board.peek().uci() if board.move_stack else None
+            if 'cont' not in m:
+                m['cont'] = continuation(eng, board.copy(), chess.Move.from_uci(m['best']))
+            if 'kind' not in m:
+                m['kind'] = kind_of(m['why'])
         board.push(node.move)
+    tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
+    g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
     g['v'] = VERSION
 
 

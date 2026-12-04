@@ -78,7 +78,10 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .chance b{font-weight:600;white-space:nowrap}
 .bar{height:8px;border-radius:4px;background:var(--tint);position:relative;overflow:hidden}
 .bar i{position:absolute;top:0;bottom:0}
-.rs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.rs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
+.chips span{font-size:13px;line-height:1;padding:6px 9px;border-radius:13px;background:var(--tint);white-space:nowrap}
+.chips .hot{color:var(--red);font-weight:600}
 .rs button,.btn{min-height:46px;border:1px solid var(--line);border-radius:6px;background:none;font-size:13px;line-height:1.15;font-weight:500;padding:4px}
 .rs button:hover,.btn:hover,.mv:hover{border-color:var(--cobalt)}
 .rs [aria-pressed=true],.btn.pri{background:var(--cobalt);border-color:var(--cobalt);color:var(--on)}
@@ -139,7 +142,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .rs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .rs button{font-size:15px}
 }
-@media(max-width:679px){#p2{min-height:236px}}
+@media(max-width:679px){#p2{min-height:268px}}
 @media(max-height:640px) and (max-width:679px){.chance{display:none}}
 @media(prefers-reduced-motion:reduce){.shake{animation:none}}
 </style>
@@ -173,7 +176,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 <script src="pieces.js"></script>
 <script>
 {
-const REASONS=["Didn't see it","Rushed","Calculated wrong","Low on time"];
+const REASONS=["Didn't see it","Saw it, misjudged"];
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -181,8 +184,9 @@ let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
 const st={tab:'train',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards'])if(s[k])st[k]=s[k]}catch(e){}
-const keep=()=>({reasons:st.reasons,seen:st.seen,cards:st.cards});
+const migrate=r=>{const o={};for(const[k,v]of Object.entries(r||{}))if(v===0||v===2)o[k]=v?1:0;return o};   // the old four reasons: keep 'didn't see' and 'calculated wrong'; the clock answers the other two now
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards'])if(s[k])st[k]=s[k];if(s.rv!==2)st.reasons=migrate(st.reasons)}catch(e){}
+const keep=()=>({rv:2,reasons:st.reasons,seen:st.seen,cards:st.cards});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch(e){}};
 const dayName=d=>d===iso(new Date())?'Today, '+fmt(d):d===iso(new Date(Date.now()-864e5))?'Yesterday, '+fmt(d):fmt(d,{weekday:'long'});
 const onDay=d=>all.filter(m=>m.g.day===d),unseen=L=>L.filter(m=>!st.seen[m.id]);
@@ -230,7 +234,17 @@ const num=(m,j)=>{const ply=m.ply+j;return ply%2?`${(ply+1)/2}. `:j===0?`${ply/2
 function lines(m,v){const p0=m.fen.split(' ')[0];if(!v.line)return{p:p0};const L=m[v.line].map(x=>x.split(' ')[1]),cur=v.k?L[v.k-1]:null;return{p:L.slice(0,v.k).reduce((x,u)=>apply(x,u),p0),cur,last:cur?[cur.slice(0,2),cur.slice(2,4)]:null}}
 const pairHTML=(m,v)=>`<div class="two"><button class="mv bad" data-ln="yours" aria-pressed="${v.line==='yours'}"><small>You played<span>${secs(m.spent)}</span></small><strong>${esc(label(m,m.san))}</strong></button><button class="mv good" data-ln="better" aria-pressed="${v.line==='better'}"><small>Better</small><strong>${esc(label(m,m.bestSan))}</strong></button></div>`;
 const stepHTML=(m,v,close)=>`<p class="line">${m[v.line].map((x,j)=>`<span class="${j===v.k-1?'on':''}">${num(m,j)}${esc(x.split(' ')[0])}</span>`).join(' ')}</p><div class="steps"><button class="btn" data-a="back" aria-label="Back one move">‹</button><button class="btn" data-a="fwd" aria-label="Forward one move">›</button><button class="btn" data-a="close">${close}</button></div>`;
-const reasonHTML=m=>`<div class="rs" role="group" aria-label="Why did you miss it in the game?">${REASONS.map((r,j)=>`<button data-r="${j}" aria-pressed="${st.reasons[m.id]===j}">${esc(r)}</button>`).join('')}</div>`;
+const STATE=p=>p>=85?'winning':p>=60?'better':p>40?'equal':p>15?'worse':'losing',KIND={missed:'Missed tactic',allowed:'Allowed tactic',strategy:'Strategy'};
+const clock=x=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,'0')}`;
+function facts(m){const left=m.clk!=null&&m.spent!=null?m.clk+m.spent-(m.g.inc||0):null;return{left,low:left!=null&&left<=Math.max(30,(m.g.base||600)/10),pace:m.spent==null?'':m.spent<6?'Quick':m.spent>=15?'Long think':''}}
+function chipsHTML(m){
+  const f=facts(m),a=STATE(m.before),b=STATE(m.after),c=[];
+  if(KIND[m.kind])c.push([KIND[m.kind],'']);
+  c.push([a===b?`Was ${a}`:`${a[0].toUpperCase()+a.slice(1)} → ${b}`,'']);
+  if(f.left!=null)c.push([f.low?`Low on time, ${clock(f.left)} left`:`${f.pace?f.pace+', ':''}${clock(f.left)} left`,f.low?'hot':'']);
+  return `<p class="chips">${c.map(([t,k])=>`<span class="${k}">${esc(t)}</span>`).join('')}</p>`;
+}
+const reasonHTML=m=>`<div class="rs" role="group" aria-label="Did you see the better move in the game?">${REASONS.map((r,j)=>`<button data-r="${j}" aria-pressed="${st.reasons[m.id]===j}">${esc(r)}</button>`).join('')}</div>`;
 function tap(b,m,v,again){
   const d=b.dataset;
   if(d.ln){mark(m);const same=v.line===d.ln;v.line=same?null:d.ln;v.k=same?0:1;again(!same)}
@@ -255,7 +269,7 @@ function today(slide){
   const v=st.v,x=lines(m,v);
   draw($('b1'),{p:x.p,white:W,arrows:v.line?[]:[[m.uci,RED],[m.best,GREEN]],last:x.last||(m.prev?[m.prev.slice(0,2),m.prev.slice(2,4)]:null),slide:slide?x.cur:null});
   $('b1').setAttribute('aria-label',`Board before ${label(m,m.san)}. Better was ${m.bestSan}.`);
-  $('p1').innerHTML=pairHTML(m,v)+(v.line?stepHTML(m,v,'Back to the mistake'):`<p class="why">${esc(m.why)}</p><div class="chance"><span>Win chance <b>${m.before}% → ${m.after}%</b></span><div class="bar"><i style="left:0;width:${m.after}%;background:var(--cobalt)"></i><i style="left:${m.after}%;width:${Math.max(0,m.before-m.after)}%;background:var(--red);opacity:.55"></i></div></div>`+reasonHTML(m));
+  $('p1').innerHTML=pairHTML(m,v)+(v.line?stepHTML(m,v,'Back to the mistake'):`<p class="why">${esc(m.why)}</p>`+chipsHTML(m)+reasonHTML(m));
   $('p1').onclick=e=>{const b=e.target.closest('button');if(b)tap(b,m,v,today)};
 }
 function move(d){const L=list();if(d>0&&L[st.i])mark(L[st.i]);st.i=Math.max(0,Math.min(L.length,st.i+d));st.v={line:null,k:0};names();today()}
@@ -293,7 +307,7 @@ function train(o={}){
     const x=lines(m,v),n=(st.moves.length+1)/2;
     draw($('b2'),{p:v.line?x.p:p,white:W,last:v.line?x.last:last,slide:o.u||(o.slide?x.cur:null)});
     $('b2').onclick=null;
-    $('p2').innerHTML=`<div class="rowx"><div><h2 class="ask ok">${st.u!==m.best?'Also good':st.miss?'That is the move':n>1?`Correct, all ${n} moves`:'Correct'}</h2>${dots(st.practice?'Practice':`Back in ${GAPS[lv-1][1]}`)}</div><button class="btn pri" data-a="next">Next</button></div>`+pairHTML(m,v)+(v.line?stepHTML(m,v,'Close'):`<p class="why">${esc(m.why)}</p>`+reasonHTML(m));
+    $('p2').innerHTML=`<div class="rowx"><div><h2 class="ask ok">${st.u!==m.best?'Also good':st.miss?'That is the move':n>1?`Correct, all ${n} moves`:'Correct'}</h2>${dots(st.practice?'Practice':`Back in ${GAPS[lv-1][1]}`)}</div><button class="btn pri" data-a="next">Next</button></div>`+pairHTML(m,v)+(v.line?stepHTML(m,v,'Close'):`<p class="why">${esc(m.why)}</p>`+chipsHTML(m)+reasonHTML(m));
     $('p2').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='next'){st.t++;st.phase='';train()}else tap(b,m,v,x=>train({slide:x}))};
     return;
   }
@@ -322,17 +336,17 @@ function train(o={}){
 function progress(){
   const gs=DATA.slice(-30),ms=gs.flatMap(g=>g.moments),per=gs.length?(ms.length/gs.length).toFixed(1):'0';
   const last=days.slice(0,10).reverse(),top=Math.max(1,...last.map(d=>onDay(d).length)),h=Math.max(5,Math.min(30,Math.floor(140/top)-3));
-  const bands=[['Under 6 s',m=>m.spent<6],['6 to 14 s',m=>m.spent>=6&&m.spent<15],['15 s or more',m=>m.spent>=15]].map(([t,f])=>{const x=ms.filter(m=>m.spent!=null&&f(m));return{t,n:x.length,c:x.length?Math.round(x.reduce((s,m)=>s+m.before-m.after,0)/x.length):0}});
-  const bt=Math.max(1,...bands.map(b=>b.n)),tally=REASONS.map((r,j)=>({r,n:ms.filter(m=>st.reasons[m.id]===j).length})),tt=Math.max(1,...tally.map(x=>x.n)),cards=all.filter(m=>st.cards[m.id]);
+  const cost=x=>x.length?Math.round(x.reduce((t,m)=>t+m.before-m.after,0)/x.length):0;
+  const group=(title,rows,note)=>{const r=rows.map(([t,f])=>{const x=ms.filter(f);return{t,n:x.length,c:cost(x)}}),mx=Math.max(1,...r.map(x=>x.n));return`<h2>${title}</h2>`+r.map(x=>`<div class="hb"><span>${esc(x.t)}</span><div><i style="width:${x.n/mx*100}%"></i></div><span>${x.n}${x.n?`, cost ${x.c}`:''}</span></div>`).join('')+(note?`<p class="key">${note}</p>`:'')};
+  const cards=all.filter(m=>st.cards[m.id]),tagged=ms.some(m=>st.reasons[m.id]!=null);
   $('progress').innerHTML=`<h1>${per} key mistakes per game</h1><p class="key" style="margin-top:6px">In your last ${gs.length} games</p>
   <div class="days" style="--n:${last.length};--h:${h}px">${last.map(d=>{const n=DATA.filter(g=>g.day===d).length,k=onDay(d).length;return`<div><b>${(k/n).toFixed(1)}</b>${'<i></i>'.repeat(k)||'<i class="z"></i>'}</div>`}).join('')}</div>
   <div class="dl" style="--n:${last.length}">${last.map((d,j)=>`<span>${j===0||d.slice(8)==='01'?fmt(d,{month:'short'}):+d.slice(8)}</span>`).join('')}</div>
   <p class="key">Each block is one mistake. The number on top is the average per game that day.</p>
-  <h2>How long you thought before them</h2>
-  ${bands.map(b=>`<div class="hb"><span>${b.t}</span><div><i style="width:${b.n/bt*100}%"></i></div><span>${b.n}${b.n?`, cost ${b.c} points`:''}</span></div>`).join('')}
-  <p class="key">Cost is the average drop in win chance, so 40 points means 80% became 40%.</p>
-  <h2>Why, in your words</h2>
-  ${tally.some(x=>x.n)?tally.map(x=>`<div class="hb"><span>${esc(x.r)}</span><div><i style="width:${x.n/tt*100}%"></i></div><span>${x.n}</span></div>`).join(''):'<p>Tap a reason in Today and it is counted here.</p>'}
+  ${group('What kind of mistakes',[['Missed tactic',m=>m.kind==='missed'],['Allowed tactic',m=>m.kind==='allowed'],['Strategy',m=>m.kind==='strategy']],'A tactic wins or loses material, or mates, within a few moves. Strategy mistakes are slower.')}
+  ${group('How the game stood',[['Winning',m=>m.before>=85],['Better',m=>m.before>=60&&m.before<85],['Equal',m=>m.before>40&&m.before<60],['Worse',m=>m.before<=40]])}
+  ${group('Your clock',[['Under 6 s',m=>m.spent!=null&&m.spent<6],['6 to 14 s',m=>m.spent>=6&&m.spent<15],['15 s or more',m=>m.spent>=15],['Low on time',m=>facts(m).low]],'Cost is the average drop in win chance, so 40 means 80% became 40%. Low on time means a tenth of the clock or less.')}
+  ${tagged?group('In your words',REASONS.map((r,j)=>[r,m=>st.reasons[m.id]===j])):'<h2>In your words</h2><p>Tap whether you saw the better move, and it is counted here.</p>'}
   <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
@@ -346,7 +360,7 @@ function progress(){
 const backup=()=>JSON.stringify({app:'daily-chess',saved:new Date().toISOString(),...keep()});
 function restore(t){
   const b=JSON.parse(t);if(b.app!=='daily-chess')throw new Error('wrong file');
-  Object.assign(st.reasons,b.reasons);Object.assign(st.seen,b.seen);
+  Object.assign(st.reasons,b.rv===2?b.reasons:migrate(b.reasons));Object.assign(st.seen,b.seen);
   for(const[k,c]of Object.entries(b.cards||{}))if(!st.cards[k]||c.l>st.cards[k].l)st.cards[k]={l:Math.max(1,Math.min(7,+c.l||1)),d:+c.d||0};
   save();badge();
 }

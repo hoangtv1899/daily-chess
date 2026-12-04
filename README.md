@@ -6,7 +6,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   better move. If that is the best move and only one good move follows, it asks for up to 2 more. Moves come
   back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months, in shuffled order.
 - **Today** goes over the games of a day, with up to three key mistakes per game.
-- **Progress** shows the mistakes per game and how long the thinking time was before them.
+- Each mistake is labelled by kind (missed tactic, allowed tactic or strategy), by where the game stood
+  (for example winning to equal) and by the clock (quick move, long think or low on time).
+- **Progress** counts those labels, and what it cost each time.
 
 ## How it works
 
