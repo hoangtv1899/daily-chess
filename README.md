@@ -3,14 +3,15 @@
 A phone page for going over the day's chess mistakes, at <https://hoangtv1899.github.io/daily-chess/>.
 
 - **Train** opens first. It shows each mistake without the answer, and explains it after you find the
-  better move. Moves come back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months.
+  better move. If that is the best move and only one good move follows, it asks for up to 2 more. Moves come
+  back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months, in shuffled order.
 - **Today** goes over the games of a day, with up to three key mistakes per game.
 - **Progress** shows the mistakes per game and how long the thinking time was before them.
 
 ## How it works
 
-Once a night, shortly after midnight Pacific time, GitHub looks for new games on Lichess and
-Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
+Every 6 hours (about midnight, 6 AM, noon and 6 PM Pacific time), GitHub looks for new games on
+Lichess and Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
 uploaded. Opponents' names are not stored.
 
 A mistake counts when it drops the win chance by about 10 points or more in a game that is still

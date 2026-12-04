@@ -17,6 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'docs', 'data.json')
 NEW = os.path.join(HERE, 'new.json')
 DONE = re.compile(r'(1-0|0-1|1/2-1/2)$')
+VERSION = 2      # raise when analyse.py adds new fields; older games are then brought up to date
 
 
 class SiteError(Exception):
@@ -85,15 +86,18 @@ def main():
     data, zone = load_data(), ZoneInfo(cfg['timezone'])
     since = dt.datetime.strptime(cfg['since'], '%Y-%m-%d').replace(tzinfo=zone).timestamp()
     known, new, problems = {g['id'] for g in data['games']}, [], {}
+    old = {g['id']: g['at'] for g in data['games'] if g.get('v', 1) < VERSION}
     for key, site, find in (('lichess', 'Lichess', lichess), ('chesscom', 'Chess.com', chesscom)):
         if not cfg.get(key):
             continue
         newest = max((g['at'] for g in data['games'] if g['site'] == site), default=0)
         try:
-            games = find(cfg, max(since, newest - 3 * 86400))
+            start = max(since, newest - 3 * 86400)
+            stale = [at for gid, at in old.items() if any(g['id'] == gid and g['site'] == site for g in data['games'])]
+            games = find(cfg, min([start] + [max(since, at - 86400) for at in stale]))   # never before the first day
             if any(not DONE.search(g['pgn']) for g in games):
                 raise SiteError('the download was cut short')
-            new += [g for g in games if g['id'] not in known]
+            new += [dict(g, upgrade=True) if g['id'] in old else g for g in games if g['id'] not in known or g['id'] in old]
         except (SiteError, KeyError, TypeError, ValueError, AttributeError) as e:
             problems[site] = data['problems'].get(site) or dt.datetime.now(zone).strftime('%Y-%m-%d')
             print(f'{site}: could not download ({e})')

@@ -12,7 +12,7 @@ import chess
 import chess.engine
 import chess.pgn
 
-from download import HERE, NEW, load_data, save_data
+from download import HERE, NEW, VERSION, load_data, save_data
 
 MIN_DROP = 10      # a mistake costs at least this many points of win chance
 CALM = 3           # calm moves in a row that separate one event from the next
@@ -20,6 +20,7 @@ DEPTH, DEEP = 16, 18
 VALUE = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
 NAME = {1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen'}
 COUNT = {1: 'a', 2: 'two', 3: 'three', 4: 'four'}
+EXTRA = 2          # at most this many more moves after the first one
 
 
 def win_chance(score, me):
@@ -159,6 +160,35 @@ def explain(b, mv, pv, ref, best_score, after_score, before, after):
     return ' '.join(out)
 
 
+def continuation(eng, b, best):
+    """After the best move: the reply, then the next move, while there is only one good move.
+    Each step is {'o': reply, 's': next move, 'a': moves that also count, 'l': legal moves}."""
+    me, x, out = b.turn, b.copy(), []
+    x.push(best)
+    for _ in range(EXTRA):
+        if x.is_game_over():
+            break
+        reply = eng.analyse(x, chess.engine.Limit(depth=DEEP))['pv'][0]
+        y = x.copy()
+        y.push(reply)
+        if y.is_game_over():
+            break
+        infos = [i for i in eng.analyse(y, chess.engine.Limit(depth=DEEP), multipv=3) if i.get('pv')]
+        top = win_chance(infos[0]['score'], me)
+        second = win_chance(infos[1]['score'], me) if len(infos) > 1 else 0.0
+        mates = [i['score'].pov(me).mate() or 0 for i in infos] + [0]
+        only = top - second >= 10 or (mates[0] > 0 and mates[1] <= 0)
+        if not only or top < 15:
+            break
+        sol = infos[0]['pv'][0]
+        out.append({'o': f'{x.san(reply)} {reply.uci()}', 's': f'{y.san(sol)} {sol.uci()}',
+                    'a': [i['pv'][0].uci() for i in infos if top - win_chance(i['score'], me) <= 3],
+                    'l': [m.uci() for m in y.legal_moves]})
+        x = y
+        x.push(sol)
+    return out
+
+
 def moment(eng, row):
     """A closer look at one mistake. Returns None if it turns out to be small."""
     b, mv = row['board'], row['move']
@@ -186,7 +216,8 @@ def moment(eng, row):
         return res
     return {'ply': row['ply'], 'no': b.fullmove_number, 'fen': b.fen(), 'uci': mv.uci(), 'san': b.san(mv),
             'best': pv[0].uci(), 'bestSan': b.san(pv[0]), 'before': round(before), 'after': round(after),
-            'spent': row['spent'], 'clk': row['clk'],
+            'spent': row['spent'], 'clk': row['clk'], 'prev': b.peek().uci() if b.move_stack else None,
+            'cont': continuation(eng, b, pv[0]),
             'why': explain(b, mv, pv, ref, infos[0]['score'], score, before, after),
             'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
             'legal': [m.uci() for m in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
@@ -213,11 +244,24 @@ def analyse_game(eng, item, cfg, zone):
     link = h.get('Link') or h.get('Site', '')
     local = start.astimezone(zone)
     res = 'Draw' if h['Result'] == '1/2-1/2' else 'Win' if (h['Result'] == '1-0') == white else 'Loss'
-    return {'id': item['id'], 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
+    return {'id': item['id'], 'v': VERSION, 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
             'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
             'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
             'moments': sorted(found, key=lambda m: m['ply'])}
+
+
+def upgrade(eng, item, g):
+    """Add what newer versions store (the last move, the follow-up moves) without choosing new moments."""
+    game = chess.pgn.read_game(io.StringIO(item['pgn']))
+    board, todo = game.board(), {m['ply']: m for m in g['moments']}
+    for node in game.mainline():
+        m = todo.get(node.ply())
+        if m and board.fen() == m['fen']:
+            m['prev'] = board.peek().uci() if board.move_stack else None
+            m['cont'] = continuation(eng, board.copy(), chess.Move.from_uci(m['best']))
+        board.push(node.move)
+    g['v'] = VERSION
 
 
 def main():
@@ -230,6 +274,12 @@ def main():
     eng.configure({'Threads': min(4, os.cpu_count() or 1), 'Hash': 256})
     try:
         for n, item in enumerate(new, 1):
+            old = next((g for g in data['games'] if g['id'] == item['id']), None)
+            if old:
+                upgrade(eng, item, old)
+                save_data(data)
+                print(f"{n}/{len(new)} {old['day']} brought up to date", flush=True)
+                continue
             try:
                 g = analyse_game(eng, item, cfg, zone)
             except (KeyError, ValueError, AttributeError) as e:

@@ -28,7 +28,8 @@
 [hidden]{display:none!important}
 body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,select{font:inherit;color:inherit}
-button{cursor:pointer}
+html{touch-action:manipulation}
+button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
 h1,h2,.why,.date{font-family:Newsreader,Georgia,serif;font-weight:600;letter-spacing:-.01em;margin:0}
 p{margin:0}
 a{color:var(--cobalt)}
@@ -252,7 +253,7 @@ function today(slide){
     return;
   }
   const v=st.v,x=lines(m,v);
-  draw($('b1'),{p:x.p,white:W,arrows:v.line?[]:[[m.uci,RED],[m.best,GREEN]],last:x.last,slide:slide?x.cur:null});
+  draw($('b1'),{p:x.p,white:W,arrows:v.line?[]:[[m.uci,RED],[m.best,GREEN]],last:x.last||(m.prev?[m.prev.slice(0,2),m.prev.slice(2,4)]:null),slide:slide?x.cur:null});
   $('b1').setAttribute('aria-label',`Board before ${label(m,m.san)}. Better was ${m.bestSan}.`);
   $('p1').innerHTML=pairHTML(m,v)+(v.line?stepHTML(m,v,'Back to the mistake'):`<p class="why">${esc(m.why)}</p><div class="chance"><span>Win chance <b>${m.before}% → ${m.after}%</b></span><div class="bar"><i style="left:0;width:${m.after}%;background:var(--cobalt)"></i><i style="left:${m.after}%;width:${Math.max(0,m.before-m.after)}%;background:var(--red);opacity:.55"></i></div></div>`+reasonHTML(m));
   $('p1').onclick=e=>{const b=e.target.closest('button');if(b)tap(b,m,v,today)};
@@ -262,10 +263,16 @@ function pick(d){const j=onDay(d).findIndex(m=>!st.seen[m.id]);Object.assign(st,
 
 // ---- training: find the move first, then see why. A move returns after 4 hours, 1 day, 3 days
 // and so on. A miss starts it again. Moves that are due come first, then new ones, newest day first.
-function queue(){const now=Date.now();return[...all.filter(m=>st.cards[m.id]&&st.cards[m.id].d<=now).sort((a,b)=>st.cards[a.id].d-st.cards[b.id].d),...days.flatMap(d=>onDay(d).filter(m=>!st.cards[m.id]))]}
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const isDue=m=>st.cards[m.id]&&st.cards[m.id].d<=Date.now(),isNew=m=>!st.cards[m.id],ids=L=>L.map(m=>m.id);
+function queue(){return[...all.filter(isDue),...all.filter(isNew)]}
 function badge(){const n=queue().length;$('tb').textContent=n?`Train (${n})`:'Train'}
 function dueText(t){const d=new Date(t),c=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}),x=iso(d);return x===iso(new Date())?'today at '+c:x===iso(new Date(Date.now()+864e5))?'tomorrow at '+c:'on '+fmt(x)}
-function enter(practice){st.practice=!!practice;st.q=(practice?all.filter(m=>st.cards[m.id]):queue()).map(m=>m.id);st.t=0;st.phase=''}
+function enter(practice){st.practice=!!practice;st.q=practice?shuffle(ids(all.filter(m=>st.cards[m.id]))):[...shuffle(ids(all.filter(isDue))),...shuffle(ids(all.filter(isNew)))];st.t=0;st.phase=''}
+function topUp(){if(st.practice)return;const left=new Set(st.q.slice(st.t));st.q.push(...shuffle(ids(queue()).filter(id=>!left.has(id))))}
+const uci=x=>x.split(' ')[1];
+function goal(m){const c=st.step?m.cont[st.step-1]:null;return c?{legal:c.l,accept:c.a,best:uci(c.s)}:{legal:m.legal,accept:m.accept,best:m.best}}
+function finish(m){st.phase='right';mark(m);if(!st.practice){const lv=st.cards[m.id]?st.cards[m.id].l:0,l=st.miss?1:Math.min(7,lv+1);st.cards[m.id]={l,d:Date.now()+GAPS[l-1][0]*HOUR};save();badge()}}
 function train(o={}){
   const m=byId[st.q[st.t]];
   if(!m){
@@ -277,33 +284,38 @@ function train(o={}){
     $('p2').onclick=e=>{const a=e.target.dataset.a;if(a==='practice'){enter(true);train()}else if(a==='today')open('today')};
     return;
   }
-  if(!st.phase){st.phase='try';st.miss=0;st.sel=null;st.fb='';st.w={line:null,k:0}}
+  if(!st.phase)Object.assign(st,{phase:'try',miss:0,smiss:0,step:0,moves:[],sel:null,fb:'',w:{line:null,k:0}});
   const lv=st.cards[m.id]?st.cards[m.id].l:0,W=m.g.color==='white',p0=m.fen.split(' ')[0],v=st.w;
+  const p=st.moves.reduce((x,u)=>apply(x,u),p0),lm=st.moves[st.moves.length-1]||m.prev,last=lm?[lm.slice(0,2),lm.slice(2,4)]:null;
   const dots=t=>`<div class="lv">${GAPS.map((g,j)=>`<i class="${j<lv?'f':''}"></i>`).join('')}<span>${t}</span></div>`;
   $('tcount').textContent=`${st.t+1} of ${st.q.length}`;$('tgame').textContent=`${fmt(m.g.day)} vs ${m.g.elo}, move ${m.no}`;
   if(st.phase==='right'){
-    const x=lines(m,v);
-    draw($('b2'),{p:v.line?x.p:apply(p0,st.u),white:W,last:v.line?x.last:[st.u.slice(0,2),st.u.slice(2,4)],slide:o.u||(o.slide?x.cur:null)});
+    const x=lines(m,v),n=(st.moves.length+1)/2;
+    draw($('b2'),{p:v.line?x.p:p,white:W,last:v.line?x.last:last,slide:o.u||(o.slide?x.cur:null)});
     $('b2').onclick=null;
-    $('p2').innerHTML=`<div class="rowx"><div><h2 class="ask ok">${st.u!==m.best?'Also good':st.miss?'That is the move':'Correct'}</h2>${dots(st.practice?'Practice':`Back in ${GAPS[lv-1][1]}`)}</div><button class="btn pri" data-a="next">Next</button></div>`+pairHTML(m,v)+(v.line?stepHTML(m,v,'Close'):`<p class="why">${esc(m.why)}</p>`+reasonHTML(m));
+    $('p2').innerHTML=`<div class="rowx"><div><h2 class="ask ok">${st.u!==m.best?'Also good':st.miss?'That is the move':n>1?`Correct, all ${n} moves`:'Correct'}</h2>${dots(st.practice?'Practice':`Back in ${GAPS[lv-1][1]}`)}</div><button class="btn pri" data-a="next">Next</button></div>`+pairHTML(m,v)+(v.line?stepHTML(m,v,'Close'):`<p class="why">${esc(m.why)}</p>`+reasonHTML(m));
     $('p2').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.a==='next'){st.t++;st.phase='';train()}else tap(b,m,v,x=>train({slide:x}))};
     return;
   }
-  const show=st.miss>1,tg=st.sel?m.legal.filter(u=>u.startsWith(st.sel)).map(u=>u.slice(2,4)):null;
-  draw($('b2'),{p:p0,white:W,click:true,sel:st.sel,tg,arrows:show?[[m.best,GREEN]]:[]});
-  $('p2').innerHTML=`<h2 class="ask ${st.fb.startsWith('Not')?'no':''}">${esc(st.fb||`${W?'White':'Black'} to move. Find the better move`)}</h2>${show?`<p class="why">${esc(m.why)}</p>`:''}${dots(lv?`Level ${lv} of 7`:'New')}${show?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>'}`;
-  $('p2').onclick=e=>{if(e.target.dataset.a==='show'){st.miss=2;st.sel=null;st.fb='Play the green arrow';train()}};
-  $('b2').onclick=e=>{
+  const G=goal(m),busy=st.phase==='opp',show=st.smiss>1,tg=st.sel?G.legal.filter(u=>u.startsWith(st.sel)).map(u=>u.slice(2,4)):null;
+  draw($('b2'),{p,white:W,click:!busy,sel:st.sel,tg,last,arrows:show?[[G.best,GREEN]]:[],slide:o.u||null});
+  const ask=busy?'Good. Now the reply':st.fb||(st.step?'Good. Find the next move':`${W?'White':'Black'} to move. Find the better move`);
+  $('p2').innerHTML=`<h2 class="ask ${st.fb.startsWith('Not')?'no':busy||st.step?'ok':''}">${esc(ask)}</h2>${show&&!st.step?`<p class="why">${esc(m.why)}</p>`:''}${dots(lv?`Level ${lv} of 7`:'New')}${show||busy?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>'}`;
+  $('p2').onclick=e=>{if(e.target.dataset.a==='show'){st.smiss=2;st.miss=Math.max(st.miss,1);st.sel=null;st.fb='Play the green arrow';train()}};
+  $('b2').onclick=busy?null:e=>{
     const sq=e.target.closest('.sq')?.dataset.sq;if(!sq)return;
-    const hit=st.sel&&m.legal.filter(u=>u.startsWith(st.sel+sq));
+    const hit=st.sel&&G.legal.filter(u=>u.startsWith(st.sel+sq));
     if(hit&&hit.length){
       const u=hit.find(x=>x[4]==='q')||hit[0];st.sel=null;
-      if(m.accept.includes(u)){
-        st.u=u;st.phase='right';mark(m);
-        if(!st.practice){const l=st.miss?1:Math.min(7,lv+1);st.cards[m.id]={l,d:Date.now()+GAPS[l-1][0]*HOUR};save();badge()}
-        train({u});
-      }else{st.miss++;st.fb=st.miss>1?'Not that one. Play the green arrow':'Not that one. Try again';train();const b=$('b2');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
-    }else{st.sel=m.legal.some(u=>u.startsWith(sq))&&st.sel!==sq?sq:null;train()}
+      if(G.accept.includes(u)){
+        if(!st.step)st.u=u;
+        st.moves.push(u);st.smiss=0;st.fb='';
+        if(u===G.best&&m.cont&&st.step<m.cont.length){         // only after the best move: the reply comes, then the next move
+          st.phase='opp';train({u});const id=m.id,k=st.step;
+          setTimeout(()=>{if(st.q[st.t]!==id||st.phase!=='opp'||st.step!==k)return;const r=uci(m.cont[k].o);st.moves.push(r);st.step=k+1;st.phase='try';train({u:r})},550);
+        }else{finish(m);train({u})}
+      }else{st.miss++;st.smiss++;st.fb=st.smiss>1?'Not that one. Play the green arrow':'Not that one. Try again';train();const b=$('b2');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}
+    }else{st.sel=G.legal.some(u=>u.startsWith(sq))&&st.sel!==sq?sq:null;train()}
   };
 }
 
@@ -323,7 +335,7 @@ function progress(){
   ${tally.some(x=>x.n)?tally.map(x=>`<div class="hb"><span>${esc(x.r)}</span><div><i style="width:${x.n/tt*100}%"></i></div><span>${x.n}</span></div>`).join(''):'<p>Tap a reason in Today and it is counted here.</p>'}
   <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
-  <p class="note">New games are added once a night, shortly after midnight Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
+  <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
   $('bk').onclick=async()=>{
     const f=new File([backup()],`daily-chess-backup-${iso(new Date())}.json`,{type:'application/json'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}catch(e){if(e.name!=='AbortError')$('msg').textContent='The backup could not be saved.'}
@@ -344,7 +356,7 @@ function go(){
   for(const t of ['today','train','progress']){$(t).hidden=t!==st.tab;const b=document.querySelector(`[data-tab=${t}]`);if(t===st.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   names();badge();({today,train,progress})[st.tab]();
 }
-function open(t){if(t==='train')enter();st.tab=t;go()}
+function open(t){if(t==='train'){if(byId[st.q[st.t]])topUp();else enter()}st.tab=t;go()}
 function use(d){
   const key=JSON.stringify(d);if(key===stamp)return false;
   const first=!stamp;stamp=key;DATA=d.games;PROBLEMS=d.problems||{};all=[];byId={};
