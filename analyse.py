@@ -223,6 +223,90 @@ def tags_of(eng, b, m):
     return [k for k in ORDER if k in t]
 
 
+def mate_threat(bd):
+    """True when the side that just moved would mate next move if the other side passed."""
+    if bd.is_check():
+        return False
+    n = bd.copy(stack=False)
+    n.push(chess.Move.null())
+    for mv in n.legal_moves:
+        n.push(mv)
+        mate = n.is_checkmate()
+        n.pop()
+        if mate:
+            return True
+    return False
+
+
+def motif(b, line, mating=False):
+    """The pattern behind a tactic for the side to move in b, as keys of MOTIF in docs/index.html."""
+    boards, x = [], b.copy(stack=False)
+    for mv in line[:8]:
+        if mv not in x.legal_moves:
+            break
+        boards.append(x.copy(stack=False))
+        x.push(mv)
+    moves, att = line[:len(boards)], b.turn
+    them = not att
+    if x.is_checkmate() and x.turn == them:
+        k = x.king(them)
+        rank = chess.square_rank(k)
+        if rank == (0 if them == chess.WHITE else 7) and all(
+                x.piece_type_at(s) in (chess.ROOK, chess.QUEEN) and chess.square_rank(s) == rank for s in x.checkers()):
+            return 'backrank'
+        return 'mate'
+    if mating:
+        return 'mate'
+    if any(mv.promotion for mv in moves[::2]):
+        return 'promotion'
+    taken = lambda j: moves[j].to_square if j < len(moves) and boards[j].is_capture(moves[j]) else None
+    loose = lambda bd, s: len(bd.attackers(att, s)) > len(bd.attackers(them, s))      # attacked more than defended
+    sliders = lambda bd: bd.pieces(chess.BISHOP, att) | bd.pieces(chess.ROOK, att) | bd.pieces(chess.QUEEN, att)
+    for i in range(0, len(moves), 2):
+        mv, pre = moves[i], boards[i]
+        post = boards[i + 1] if i + 1 < len(boards) else x
+        won = {s for s in (taken(i + 2), taken(i + 4)) if s is not None and post.color_at(s) == them}   # taken with the next two moves
+        piece = post.piece_at(mv.to_square)
+        if post.is_check() and mv.to_square not in post.checkers():
+            return 'discovered'
+        hits = {s for s in post.attacks(mv.to_square) if post.color_at(s) == them and post.piece_type_at(s) != chess.PAWN
+                and (post.piece_type_at(s) == chess.KING or VALUE[post.piece_type_at(s)] > VALUE[piece.piece_type]
+                     or loose(post, s))}
+        if len(hits) + mate_threat(post) >= 2 and won & hits:                # a fork, or an attack plus a mate threat
+            return 'fork'
+        if (piece.piece_type in (chess.BISHOP, chess.ROOK, chess.QUEEN) and taken(i + 2) is not None
+                and moves[i + 2].from_square == mv.to_square
+                and any(post.color_at(v) == them and post.piece_type_at(v) in (chess.KING, chess.QUEEN, chess.ROOK)
+                        for v in chess.SquareSet(chess.between(mv.to_square, moves[i + 2].to_square)))):
+            return 'skewer'
+        if any(post.is_pinned(them, s) for s in won) or (pre.is_capture(mv) and pre.is_pinned(them, mv.to_square)):
+            return 'pin'
+        if any(mv.from_square in chess.SquareSet(chess.between(p, s)) and s in post.attacks(p)
+               for s in won for p in sliders(post) if p != mv.to_square):
+            return 'discovered'
+        if i == 0 and pre.is_capture(mv) and not pre.is_en_passant(mv) and (
+                loose(pre, mv.to_square)
+                or VALUE[pre.piece_type_at(mv.to_square)] > VALUE[pre.piece_type_at(mv.from_square)]):
+            return 'hanging'
+    return 'other'
+
+
+def motifs_of(b, m):
+    """{'yours': pattern} for a tactic you missed, {'theirs': pattern} for one your move allowed."""
+    uci = lambda L: [chess.Move.from_uci(x.split(' ')[1]) for x in L]
+    out = {}
+    if 'mine' in m['tags']:
+        out['yours'] = motif(b, uci(m['better']), bool(re.search(r'forces mate|is checkmate', m['why'])))
+    if set(m['tags']) & {'threat', 'reply', 'calc'}:
+        if ' is stalemate' in m['why']:
+            out['theirs'] = 'stalemate'
+        else:
+            a = b.copy(stack=False)
+            a.push(chess.Move.from_uci(m['uci']))
+            out['theirs'] = motif(a, uci(m['yours'][1:]), bool(re.search(r'allows (mate|a forced mate)', m['why'])))
+    return out
+
+
 def continuation(eng, b, best):
     """After the best move: the reply, then the next move, while there is only one good move.
     Each step is {'o': reply, 's': next move, 'a': moves that also count, 'l': legal moves}."""
@@ -286,6 +370,7 @@ def moment(eng, row):
          'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
          'legal': [x.uci() for x in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
     m['tags'] = tags_of(eng, b, m)
+    m['motifs'] = motifs_of(b, m)
     return m
 
 
@@ -313,12 +398,13 @@ def analyse_game(eng, item, cfg, zone):
     return {'id': item['id'], 'v': VERSION, 'base': base, 'inc': inc, 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
             'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
             'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
+            'me': h.get('WhiteElo' if white else 'BlackElo', '?'),
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
             'moments': sorted(found, key=lambda m: m['ply'])}
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -332,9 +418,12 @@ def upgrade(eng, item, g):
                 m['kind'] = kind_of(m['why'])
             if 'tags' not in m:
                 m['tags'] = tags_of(eng, board.copy(), m)
+            if 'motifs' not in m:
+                m['motifs'] = motifs_of(board.copy(), m)
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
+    g['me'] = game.headers.get('WhiteElo' if g['color'] == 'white' else 'BlackElo', '?')
     g['v'] = VERSION
 
 

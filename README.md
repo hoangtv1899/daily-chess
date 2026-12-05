@@ -10,7 +10,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   wrong plan. Swipe the row for more, and tap as many as fit.
 - Stockfish picks from the same list for each mistake. Its picks are shown as labels, together with where the
   game stood (for example winning to equal), how long you thought and the time left. They also come first in your row.
-- **Progress** counts the labels and your answers, and what it cost each time.
+- **Progress** starts with your biggest leak, the label that cost you the most points lately, and a habit to fix it.
+  Then come the tactics you miss, wins that slipped away, each week's results and rating, your clock and your own
+  answers. Tap any row to train those moves. A point is a win, worked out from your chances before and after each mistake.
 
 ## How it works
 
@@ -37,7 +39,8 @@ Stockfish picks these labels.
 | Didn't know the opening | the mistake comes in the first 10 moves |
 | Wrong plan | a slower mistake that none of the others explain |
 
-Lost focus is left to you.
+Lost focus is left to you. Tactics are also sorted into patterns: double attack, pin, skewer, discovered attack,
+hanging piece, promotion, back-rank mate and mating attack. The rest count as other tactics.
 
 | File | What it does |
 |---|---|

@@ -117,19 +117,19 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 #progress{display:block;overflow:auto;padding-top:max(16px,env(safe-area-inset-top,0px));padding-bottom:28px}
 #progress h1{font-size:32px;line-height:1.08}
 #progress h2{font-size:21px;margin:28px 0 10px}
-.days{display:grid;grid-template-columns:repeat(var(--n),minmax(0,56px));gap:6px;align-items:end;margin-top:22px;border-bottom:2px solid var(--ink);padding-bottom:5px;min-height:170px}
-.days>div{display:grid;gap:3px;align-content:end}
-.days b{font-size:14px;font-weight:600;text-align:center}
-.days i{display:block;height:var(--h);border-radius:2px;background:var(--cobalt)}
-.days i.z{height:10px;background:none;border:2px solid var(--green)}
-.dl{display:grid;grid-template-columns:repeat(var(--n),minmax(0,56px));gap:6px;font-size:13px;color:var(--soft);text-align:center;margin-top:5px;white-space:nowrap}
 .warn{color:var(--red);font-size:14px}
 .key{font-size:14px;color:var(--soft);margin-top:10px}
-.hb{display:grid;grid-template-columns:8.6em minmax(0,1fr) 7.4em;gap:10px;align-items:center;min-height:34px;font-size:15px}
+.hb{display:grid;grid-template-columns:8.6em minmax(0,1fr) 7.8em;gap:10px;align-items:center;min-height:38px;font-size:15px;width:100%;border:0;background:none;padding:0;text-align:left}
 .hb>div{height:20px;background:var(--tint);border-radius:3px;overflow:hidden}
 .hb>div i{display:block;height:100%;background:var(--cobalt)}
 .hb span:last-child{font-size:14px;color:var(--soft)}
 .note{font-size:14px;color:var(--soft);margin-top:28px;max-width:60ch}
+.leak{display:grid;gap:8px;justify-items:start;padding:16px;border:1px solid var(--line);border-radius:8px}
+.lab{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
+.gl{display:grid;gap:2px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:10px 0}
+.wk{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.wk p{display:flex;justify-content:space-between;gap:10px}
+.gl small,.wk small{font-size:14px;color:var(--soft)}
 @media(min-width:680px){
 .app{grid-template-rows:auto minmax(0,1fr);max-width:1180px;margin:0 auto}
 .tabs{order:-1;padding-top:env(safe-area-inset-top,0px);border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(3,max-content);padding-inline:8px}
@@ -180,6 +180,8 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 <script>
 {
 const REASONS=[['threat','Missed their threat'],['reply','Missed their reply'],['mine','Missed my tactic'],['only','Missed the only move'],['calc','Calculated wrong'],['plan','Wrong plan'],['trade','Bad trade'],['greedy','Too greedy'],['passive','Too passive'],['book',"Didn't know the opening"],['focus','Lost focus']],NAME=Object.fromEntries(REASONS);
+const TIPS={threat:'Before each move, ask what their last move threatens.',reply:'Before you move, look at every check, capture and threat they would have.',calc:'At the end of each line, look at their checks and captures once more.',mine:'Every move, look at all your checks, captures and threats first.',only:'In sharp positions, ask if only one move works, and spend your time there.',greedy:'Before you take, ask what they get in return.',trade:'Before a trade, picture the position after it and ask who is better.',passive:'Before you retreat, look for a move that attacks.',book:'After the game, look up the opening and learn the move you missed.',plan:'On quiet moves, find your worst piece and improve it.'};
+const MOTIF={fork:'Double attack',hanging:'Hanging piece',mate:'Mating attack',backrank:'Back-rank mate',pin:'Pin',skewer:'Skewer',discovered:'Discovered attack',promotion:'Promotion',stalemate:'Stalemate',other:'Other tactic'};
 const FIRST={allowed:['threat','reply','only','calc','greedy'],missed:['mine','calc','passive'],strategy:['plan','trade','passive','greedy','book','only']};   // after Stockfish's picks, the likely ones for each kind come first
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
@@ -343,24 +345,37 @@ function train(o={}){
   };
 }
 
+// ---- progress: the costliest leak first, then tactics, slipped wins, weeks, clock and your own answers.
+// Every row trains its moves when tapped. Points are win chance lost, where 1 point is a win.
+function drill(L){Object.assign(st,{practice:true,q:shuffle(ids(L)),t:0,phase:'',tab:'train'});go()}
 function progress(){
-  const gs=DATA.slice(-30),ms=gs.flatMap(g=>g.moments),per=gs.length?(ms.length/gs.length).toFixed(1):'0';
-  const last=days.slice(0,10).reverse(),top=Math.max(1,...last.map(d=>onDay(d).length)),h=Math.max(5,Math.min(30,Math.floor(140/top)-3));
-  const cost=x=>x.length?Math.round(x.reduce((t,m)=>t+m.before-m.after,0)/x.length):0;
-  const group=(title,rows,note)=>{const r=rows.map(([t,f])=>{const x=ms.filter(f);return{t,n:x.length,c:cost(x)}}),mx=Math.max(1,...r.map(x=>x.n));return`<h2>${title}</h2>`+r.map(x=>`<div class="hb"><span>${esc(x.t)}</span><div><i style="width:${x.n/mx*100}%"></i></div><span>${x.n}${x.n?`, cost ${x.c}`:''}</span></div>`).join('')+(note?`<p class="key">${note}</p>`:'')};
-  const cards=all.filter(m=>st.cards[m.id]),tagged=ms.some(m=>got(m).length);
-  const rank=f=>REASONS.map(([k,t])=>[t,m=>f(m).includes(k)]).map(r=>[...r,ms.filter(r[1]).length]).filter(r=>r[2]).sort((a,b)=>b[2]-a[2]);
-  $('progress').innerHTML=`<h1>${per} key mistakes per game</h1><p class="key" style="margin-top:6px">In your last ${gs.length} games</p>
-  <div class="days" style="--n:${last.length};--h:${h}px">${last.map(d=>{const n=DATA.filter(g=>g.day===d).length,k=onDay(d).length;return`<div><b>${(k/n).toFixed(1)}</b>${'<i></i>'.repeat(k)||'<i class="z"></i>'}</div>`}).join('')}</div>
-  <div class="dl" style="--n:${last.length}">${last.map((d,j)=>`<span>${j===0||d.slice(8)==='01'?fmt(d,{month:'short'}):+d.slice(8)}</span>`).join('')}</div>
-  <p class="key">Each block is one mistake. The number on top is the average per game that day.</p>
-  ${group('What Stockfish sees',rank(auto),'Picked from the position and your clock. One mistake can have more than one.')}
-  ${group('How the game stood',[['Winning',m=>m.before>=85],['Better',m=>m.before>=60&&m.before<85],['Equal',m=>m.before>40&&m.before<60],['Worse',m=>m.before<=40]])}
-  ${group('Your clock',[['Under 6 s',m=>m.spent!=null&&m.spent<6],['6 to 14 s',m=>m.spent>=6&&m.spent<15],['15 s or more',m=>m.spent>=15],['Low on time',m=>facts(m).low]],'Cost is the average drop in win chance, so 40 means 80% became 40%. Low on time means a tenth of the clock or less.')}
-  ${tagged?group('In your words',rank(got)):'<h2>In your words</h2><p>Tap what went wrong under each mistake, and it is counted here.</p>'}
-  <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
+  const gs=DATA.slice(-30),ms=gs.flatMap(g=>g.moments),sets=[],keepSet=L=>sets.push(L)-1;
+  const pts=L=>L.reduce((t,m)=>t+m.before-m.after,0)/100,p1=x=>x.toFixed(1),pl=(n,w,ws)=>`${n} ${n===1?w:ws||w+'s'}`;
+  const bars=(rows,fixed)=>{const r=rows.map(([t,L])=>({t,L,p:pts(L)})).filter(x=>x.L.length);if(!fixed)r.sort((a,b)=>b.p-a.p);const mx=Math.max(.01,...r.map(x=>x.p));
+    return r.map(x=>`<button class="hb" data-set="${keepSet(x.L)}"><span>${esc(x.t)}</span><div><i style="width:${x.p/mx*100}%"></i></div><span>${x.L.length}, ${p1(x.p)} points</span></button>`).join('')};
+  const leaks=REASONS.map(([k,t])=>({k,t,L:ms.filter(m=>auto(m).includes(k))})).filter(x=>x.L.length).sort((a,b)=>pts(b.L)-pts(a.L)),top=leaks[0];
+  const tac={};for(const m of ms)for(const k of new Set(Object.values(m.motifs||{})))(tac[k]=tac[k]||[]).push(m);
+  const tacs=Object.entries(tac).sort((a,b)=>(a[0]==='other')-(b[0]==='other')||pts(b[1])-pts(a[1])).map(([k,L])=>[MOTIF[k]||k,L]);
+  const slip=gs.filter(g=>g.res!=='Win'&&g.moments.some(m=>m.before>=85)).reverse(),sm=slip.flatMap(g=>g.moments.filter(m=>m.before>=85));
+  const add=(d,n)=>{const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},mon=d=>add(d,-((new Date(d+'T12:00Z').getUTCDay()+6)%7));
+  const now=mon(iso(new Date())),weeks=[...new Set(DATA.map(g=>mon(g.day)))].sort().reverse().slice(0,8);
+  const week=w=>{
+    const G=DATA.filter(g=>mon(g.day)===w),n=G.length,k=G.reduce((t,g)=>t+g.moments.length,0),c=r=>G.filter(g=>g.res===r).length;
+    const name=w===now?'This week':w===add(now,-7)?'Last week':`${fmt(w,{month:'short'})} to ${fmt(add(w,6),{month:'short'})}`;
+    const elo=['Lichess','Chess.com'].map(x=>{const L=G.filter(g=>g.site===x&&+g.me).map(g=>+g.me);return L.length?`${x} ${L[0]}${L[L.length-1]!==L[0]?` to ${L[L.length-1]}`:''}`:''}).filter(Boolean).join(', ');
+    return`<div class="wk"><p><b>${name}</b><span>${(k/n).toFixed(1)} mistakes a game</span></p><small>${pl(n,'game')}, ${pl(c('Win'),'win')}, ${pl(c('Draw'),'draw')}, ${pl(c('Loss'),'loss','losses')}</small>${elo?`<small>Rating ${esc(elo)}</small>`:''}</div>`};
+  const words=REASONS.map(([k,t])=>[t,ms.filter(m=>got(m).includes(k))]),cards=all.filter(m=>st.cards[m.id]);
+  $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`
+      +(leaks.length>1?`<h2>Other leaks</h2>${bars(leaks.slice(1).map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:''):ms.length?'':'<h1>No mistakes yet</h1>')
+    +(tacs.length?`<h2>Tactics you miss</h2>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'')
+    +`<h2>Wins that slipped away</h2>`+(slip.length?`<p class="key" style="margin:0 0 6px">${slip.length} of your last ${pl(gs.length,'game')}, where you were winning and did not win. Tap one to see it.</p>${slip.slice(0,6).map(g=>{const m=g.moments.find(x=>x.before>=85);return`<button class="gl" data-go="${esc(m.id)}"><span>${esc(fmt(g.day))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}</span><small>${esc(label(m,m.san))}, winning → ${STATE(m.after)}</small></button>`}).join('')}<button class="btn" data-set="${keepSet(sm)}" style="margin-top:6px">Train these ${sm.length}</button>`:`<p>None in your last ${pl(gs.length,'game')}.</p>`)
+    +`<h2>Week by week</h2>${weeks.map(week).join('')}`
+    +`<h2>Your clock</h2>${bars([['Under 6 s',ms.filter(m=>m.spent!=null&&m.spent<6)],['6 to 14 s',ms.filter(m=>m.spent>=6&&m.spent<15)],['15 s or more',ms.filter(m=>m.spent>=15)],['Low on time',ms.filter(m=>facts(m).low)]],true)}<p class="key">How long you thought before each mistake. Low on time means a tenth of your clock or less.</p>`
+    +`<h2>In your words</h2>${words.some(x=>x[1].length)?bars(words):'<p>Tap what went wrong under each mistake, and it is counted here.</p>'}`
+    +`<h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
+  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go]');if(!b)return;if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
   $('bk').onclick=async()=>{
     const f=new File([backup()],`daily-chess-backup-${iso(new Date())}.json`,{type:'application/json'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}catch(e){if(e.name!=='AbortError')$('msg').textContent='The backup could not be saved.'}
