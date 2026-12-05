@@ -272,7 +272,7 @@ function today(slide){
   if(done){
     const gs=DATA.filter(g=>g.day===st.day),clean=gs.filter(g=>!g.moments.length),bad=Object.entries(PROBLEMS);
     draw($('b1'),{p:m?m.fen.split(' ')[0]:START,white:W});
-    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc(gameText(g))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([x,d])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
+    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc(gameText(g)+(g.site?' on '+g.site:''))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([x,d])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
     $('p1').onclick=e=>{if(e.target.id==='goTrain')open('train')};
     return;
   }
@@ -312,7 +312,7 @@ function train(o={}){
   const lv=st.cards[m.id]?st.cards[m.id].l:0,W=m.g.color==='white',p0=m.fen.split(' ')[0],v=st.w;
   const p=st.moves.reduce((x,u)=>apply(x,u),p0),lm=st.moves[st.moves.length-1]||m.prev,last=lm?[lm.slice(0,2),lm.slice(2,4)]:null;
   const dots=t=>`<div class="lv">${GAPS.map((g,j)=>`<i class="${j<lv?'f':''}"></i>`).join('')}<span>${t}</span></div>`;
-  $('tcount').textContent=`${st.t+1} of ${st.q.length}`;$('tgame').textContent=`${fmt(m.g.day)} vs ${m.g.elo}, move ${m.no}`;
+  $('tcount').textContent=`${st.t+1} of ${st.q.length}`;$('tgame').textContent=`${fmt(m.g.day)} vs ${m.g.elo}${m.g.site?' on '+m.g.site:''}, move ${m.no}`;
   if(st.phase==='right'){
     const x=lines(m,v),n=(st.moves.length+1)/2;
     draw($('b2'),{p:v.line?x.p:p,white:W,last:v.line?x.last:last,slide:o.u||(o.slide?x.cur:null)});
