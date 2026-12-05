@@ -180,7 +180,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 <script>
 {
 const REASONS=[['threat','Missed their threat'],['reply','Missed their reply'],['mine','Missed my tactic'],['only','Missed the only move'],['calc','Calculated wrong'],['plan','Wrong plan'],['trade','Bad trade'],['greedy','Too greedy'],['passive','Too passive'],['book',"Didn't know the opening"],['focus','Lost focus']],NAME=Object.fromEntries(REASONS);
-const FIRST={allowed:['threat','reply','only','calc','greedy'],missed:['mine','calc','passive'],strategy:['plan','trade','passive','greedy','book','only']};   // the likely ones for each kind come first
+const FIRST={allowed:['threat','reply','only','calc','greedy'],missed:['mine','calc','passive'],strategy:['plan','trade','passive','greedy','book','only']};   // after Stockfish's picks, the likely ones for each kind come first
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -241,19 +241,19 @@ const num=(m,j)=>{const ply=m.ply+j;return ply%2?`${(ply+1)/2}. `:j===0?`${ply/2
 function lines(m,v){const p0=m.fen.split(' ')[0];if(!v.line)return{p:p0};const L=m[v.line].map(x=>x.split(' ')[1]),cur=v.k?L[v.k-1]:null;return{p:L.slice(0,v.k).reduce((x,u)=>apply(x,u),p0),cur,last:cur?[cur.slice(0,2),cur.slice(2,4)]:null}}
 const pairHTML=(m,v)=>`<div class="two"><button class="mv bad" data-ln="yours" aria-pressed="${v.line==='yours'}"><small>You played<span>${secs(m.spent)}</span></small><strong>${esc(label(m,m.san))}</strong></button><button class="mv good" data-ln="better" aria-pressed="${v.line==='better'}"><small>Better</small><strong>${esc(label(m,m.bestSan))}</strong></button></div>`;
 const stepHTML=(m,v,close)=>`<p class="line">${m[v.line].map((x,j)=>`<span class="${j===v.k-1?'on':''}">${num(m,j)}${esc(x.split(' ')[0])}</span>`).join(' ')}</p><div class="steps"><button class="btn" data-a="back" aria-label="Back one move">‹</button><button class="btn" data-a="fwd" aria-label="Forward one move">›</button><button class="btn" data-a="close">${close}</button></div>`;
-const STATE=p=>p>=85?'winning':p>=60?'better':p>40?'equal':p>15?'worse':'losing',KIND={missed:'Missed tactic',allowed:'Allowed tactic',strategy:'Strategy'};
+const STATE=p=>p>=85?'winning':p>=60?'better':p>40?'equal':p>15?'worse':'losing';
+const auto=m=>(m.tags||{missed:['mine'],allowed:['reply'],strategy:['plan']}[m.kind]||[]).filter(k=>NAME[k]);   // Stockfish's picks; older data has only the kind
 const clock=x=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,'0')}`;
-function facts(m){const left=m.clk!=null&&m.spent!=null?m.clk+m.spent-(m.g.inc||0):null;return{left,low:left!=null&&left<=Math.max(30,(m.g.base||600)/10),pace:m.spent==null?'':m.spent<6?'Quick':m.spent>=15?'Long think':''}}
+function facts(m){const left=m.clk!=null&&m.spent!=null?m.clk+m.spent-(m.g.inc||0):null;return{left,low:left!=null&&left<=Math.max(30,(m.g.base||600)/10)}}
 function chipsHTML(m){
-  const f=facts(m),a=STATE(m.before),b=STATE(m.after),c=[];
-  if(KIND[m.kind])c.push([KIND[m.kind],'']);
+  const f=facts(m),a=STATE(m.before),b=STATE(m.after),c=auto(m).map(k=>[NAME[k],'']);
   c.push([a===b?`Was ${a}`:`${a[0].toUpperCase()+a.slice(1)} → ${b}`,'']);
-  if(f.left!=null)c.push([f.low?`Low on time, ${clock(f.left)} left`:`${f.pace?f.pace+', ':''}${clock(f.left)} left`,f.low?'hot':'']);
+  if(f.left!=null)c.push([`Thought ${secs(m.spent)}, ${f.low?'only ':''}${clock(f.left)} left`,f.low?'hot':'']);
   return `<p class="chips">${c.map(([t,k])=>`<span class="${k}">${esc(t)}</span>`).join('')}</p>`;
 }
 function reasonHTML(m){
-  const f=FIRST[m.kind]||[],on=got(m);
-  return `<div class="rs" role="group" aria-label="What went wrong? Pick any">${[...f,...REASONS.map(r=>r[0]).filter(k=>!f.includes(k))].map(k=>`<button data-r="${k}" aria-pressed="${on.includes(k)}">${esc(NAME[k])}</button>`).join('')}</div>`;
+  const on=got(m);
+  return `<div class="rs" role="group" aria-label="What went wrong? Pick any">${[...new Set([...auto(m),...FIRST[m.kind]||[],...REASONS.map(r=>r[0])])].map(k=>`<button data-r="${k}" aria-pressed="${on.includes(k)}">${esc(NAME[k])}</button>`).join('')}</div>`;
 }
 function tap(b,m,v,again){
   const d=b.dataset;
@@ -349,15 +349,15 @@ function progress(){
   const cost=x=>x.length?Math.round(x.reduce((t,m)=>t+m.before-m.after,0)/x.length):0;
   const group=(title,rows,note)=>{const r=rows.map(([t,f])=>{const x=ms.filter(f);return{t,n:x.length,c:cost(x)}}),mx=Math.max(1,...r.map(x=>x.n));return`<h2>${title}</h2>`+r.map(x=>`<div class="hb"><span>${esc(x.t)}</span><div><i style="width:${x.n/mx*100}%"></i></div><span>${x.n}${x.n?`, cost ${x.c}`:''}</span></div>`).join('')+(note?`<p class="key">${note}</p>`:'')};
   const cards=all.filter(m=>st.cards[m.id]),tagged=ms.some(m=>got(m).length);
-  const words=REASONS.map(([k,t])=>[t,m=>got(m).includes(k)]).map(r=>[...r,ms.filter(r[1]).length]).filter(r=>r[2]).sort((a,b)=>b[2]-a[2]);
+  const rank=f=>REASONS.map(([k,t])=>[t,m=>f(m).includes(k)]).map(r=>[...r,ms.filter(r[1]).length]).filter(r=>r[2]).sort((a,b)=>b[2]-a[2]);
   $('progress').innerHTML=`<h1>${per} key mistakes per game</h1><p class="key" style="margin-top:6px">In your last ${gs.length} games</p>
   <div class="days" style="--n:${last.length};--h:${h}px">${last.map(d=>{const n=DATA.filter(g=>g.day===d).length,k=onDay(d).length;return`<div><b>${(k/n).toFixed(1)}</b>${'<i></i>'.repeat(k)||'<i class="z"></i>'}</div>`}).join('')}</div>
   <div class="dl" style="--n:${last.length}">${last.map((d,j)=>`<span>${j===0||d.slice(8)==='01'?fmt(d,{month:'short'}):+d.slice(8)}</span>`).join('')}</div>
   <p class="key">Each block is one mistake. The number on top is the average per game that day.</p>
-  ${group('What kind of mistakes',[['Missed tactic',m=>m.kind==='missed'],['Allowed tactic',m=>m.kind==='allowed'],['Strategy',m=>m.kind==='strategy']],'A tactic wins or loses material, or mates, within a few moves. Strategy mistakes are slower.')}
+  ${group('What Stockfish sees',rank(auto),'Picked from the position and your clock. One mistake can have more than one.')}
   ${group('How the game stood',[['Winning',m=>m.before>=85],['Better',m=>m.before>=60&&m.before<85],['Equal',m=>m.before>40&&m.before<60],['Worse',m=>m.before<=40]])}
   ${group('Your clock',[['Under 6 s',m=>m.spent!=null&&m.spent<6],['6 to 14 s',m=>m.spent>=6&&m.spent<15],['15 s or more',m=>m.spent>=15],['Low on time',m=>facts(m).low]],'Cost is the average drop in win chance, so 40 means 80% became 40%. Low on time means a tenth of the clock or less.')}
-  ${tagged?group('In your words',words):'<h2>In your words</h2><p>Tap what went wrong under each mistake, and it is counted here.</p>'}
+  ${tagged?group('In your words',rank(got)):'<h2>In your words</h2><p>Tap what went wrong under each mistake, and it is counted here.</p>'}
   <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;

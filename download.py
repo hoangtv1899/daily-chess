@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'docs', 'data.json')
 NEW = os.path.join(HERE, 'new.json')
 DONE = re.compile(r'(1-0|0-1|1/2-1/2)$')
-VERSION = 3      # raise when analyse.py adds new fields; older games are then brought up to date
+VERSION = 4      # raise when analyse.py adds new fields; older games are then brought up to date
 
 
 class SiteError(Exception):

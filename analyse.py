@@ -170,6 +170,59 @@ def kind_of(why):
     return 'strategy'
 
 
+ORDER = ['threat', 'reply', 'mine', 'only', 'calc', 'plan', 'trade', 'greedy', 'passive', 'book']   # keys of REASONS in docs/index.html
+
+
+def was_threat(eng, b, reply):
+    """True when the opponent could already play the reply, or take on the same square, before your move."""
+    if b.is_check():
+        return False
+    x = b.copy(stack=False)
+    x.push(chess.Move.null())
+    x = chess.Board(x.fen())
+    info = eng.analyse(x, chess.engine.Limit(depth=DEPTH))
+    pv, mate = info.get('pv') or [], info['score'].pov(x.turn).mate()
+    real = bool(pv) and (material(x, pv, x.turn)[0] >= 1 or (mate or 0) > 0)
+    return real and (pv[0] == reply or pv[0].to_square == reply.to_square)
+
+
+def tags_of(eng, b, m):
+    """The answers the position and the clock point to, as keys of REASONS in docs/index.html."""
+    me, mv, best = b.turn, chess.Move.from_uci(m['uci']), chess.Move.from_uci(m['best'])
+    ref = [chess.Move.from_uci(x.split(' ')[1]) for x in m['yours'][1:]]
+    allowed = bool(re.search(r' (allows|is stalemate|loses |lets a pawn)', m['why'].split('. ')[0]))
+    missed = bool(re.search(r' (wins |forces mate|is checkmate|gets you a new queen)', m['why']))
+    after = b.copy()
+    after.push(mv)
+    back = bool(ref) and ref[0].to_square == mv.to_square and after.is_capture(ref[0])   # they take back on that square
+    retake = False                                                                    # you take back on their square
+    if b.move_stack:
+        y = b.copy()
+        last = y.pop()
+        retake = last.to_square == mv.to_square and y.is_capture(last)
+    step = lambda u: (chess.square_rank(u.to_square) - chess.square_rank(u.from_square)) * (1 if me == chess.WHITE else -1)
+    infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=DEEP), multipv=2) if i.get('pv')]
+    t = set()
+    if allowed:                    # their threat was already there; or new: a long think means it was calculated wrong
+        t.add('threat' if ref and was_threat(eng, b, ref[0]) else 'calc' if (m.get('spent') or 0) >= 15 else 'reply')
+    if missed:
+        t.add('mine')
+    if len(infos) > 1 and win_chance(infos[0]['score'], me) - win_chance(infos[1]['score'], me) >= 10:
+        t.add('only')                                                                 # every other move loses 10 points too
+    if b.is_capture(mv) and not b.is_capture(best) and not retake and not back:
+        t.add('greedy')
+    if not (allowed or missed) and back and material(b, [mv] + ref, me)[0] == 0:
+        t.add('trade')
+    if (not b.is_capture(mv) and not b.gives_check(mv) and step(mv) < 0
+            and (b.is_capture(best) or threat(b, best))):                         # it retreats, the best move hits something
+        t.add('passive')
+    if b.fullmove_number <= 10:
+        t.add('book')
+    if not (allowed or missed) and not t & {'trade', 'greedy', 'passive', 'book'}:
+        t.add('plan')
+    return [k for k in ORDER if k in t]
+
+
 def continuation(eng, b, best):
     """After the best move: the reply, then the next move, while there is only one good move.
     Each step is {'o': reply, 's': next move, 'a': moves that also count, 'l': legal moves}."""
@@ -225,13 +278,15 @@ def moment(eng, row):
             res.append(f'{x.san(m)} {m.uci()}')
             x.push(m)
         return res
-    return {'ply': row['ply'], 'no': b.fullmove_number, 'fen': b.fen(), 'uci': mv.uci(), 'san': b.san(mv),
-            'best': pv[0].uci(), 'bestSan': b.san(pv[0]), 'before': round(before), 'after': round(after),
-            'spent': row['spent'], 'clk': row['clk'], 'prev': b.peek().uci() if b.move_stack else None,
-            'cont': continuation(eng, b, pv[0]),
-            'why': why, 'kind': kind_of(why),
-            'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
-            'legal': [m.uci() for m in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
+    m = {'ply': row['ply'], 'no': b.fullmove_number, 'fen': b.fen(), 'uci': mv.uci(), 'san': b.san(mv),
+         'best': pv[0].uci(), 'bestSan': b.san(pv[0]), 'before': round(before), 'after': round(after),
+         'spent': row['spent'], 'clk': row['clk'], 'prev': b.peek().uci() if b.move_stack else None,
+         'cont': continuation(eng, b, pv[0]),
+         'why': why, 'kind': kind_of(why),
+         'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
+         'legal': [x.uci() for x in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
+    m['tags'] = tags_of(eng, b, m)
+    return m
 
 
 def analyse_game(eng, item, cfg, zone):
@@ -263,7 +318,7 @@ def analyse_game(eng, item, cfg, zone):
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -275,6 +330,8 @@ def upgrade(eng, item, g):
                 m['cont'] = continuation(eng, board.copy(), chess.Move.from_uci(m['best']))
             if 'kind' not in m:
                 m['kind'] = kind_of(m['why'])
+            if 'tags' not in m:
+                m['tags'] = tags_of(eng, board.copy(), m)
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
