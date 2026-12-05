@@ -374,6 +374,17 @@ def moment(eng, row):
     return m
 
 
+def clocks(game, white):
+    """Seconds left after each move, yours and your opponent's, or {} when the game has no clock."""
+    out = {'me': [], 'them': []}
+    for node in game.mainline():
+        c = node.clock()
+        if c is None:
+            return {}
+        out['me' if (node.ply() % 2 == 1) == white else 'them'].append(round(c, 1) if c % 1 else int(c))
+    return out
+
+
 def analyse_game(eng, item, cfg, zone):
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     h, names = game.headers, {cfg['lichess'].lower(), cfg['chesscom'].lower()}
@@ -398,13 +409,13 @@ def analyse_game(eng, item, cfg, zone):
     return {'id': item['id'], 'v': VERSION, 'base': base, 'inc': inc, 'at': int(start.timestamp()), 'day': local.strftime('%Y-%m-%d'), 'site': item['site'], 'res': res,
             'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
             'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
-            'me': h.get('WhiteElo' if white else 'BlackElo', '?'),
+            'me': h.get('WhiteElo' if white else 'BlackElo', '?'), 'clocks': clocks(game, white),
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
             'moments': sorted(found, key=lambda m: m['ply'])}
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -424,6 +435,8 @@ def upgrade(eng, item, g):
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
     g['me'] = game.headers.get('WhiteElo' if g['color'] == 'white' else 'BlackElo', '?')
+    if 'clocks' not in g:
+        g['clocks'] = clocks(game, g['color'] == 'white')
     g['v'] = VERSION
 
 

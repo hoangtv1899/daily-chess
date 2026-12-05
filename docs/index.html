@@ -22,8 +22,8 @@
    COLOUR white ground, deep cobalt ink, cobalt-tint squares, red and green arrows
    TYPE Newsreader + Instrument Sans
    LAYOUT phone: date, board edge to edge, caption, reasons, tabs. Laptop: board left, column right */
-:root{color-scheme:light dark;height:100%;--bg:#ffffff;--ink:#141d4f;--soft:#525c96;--tint:#eef1fc;--line:#c9d1f0;--cobalt:#2b46b8;--on:#ffffff;--red:#c2241a;--green:#0a7440;--sql:#eef2fd;--sqd:#93a8e0;--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px))}
-@media (prefers-color-scheme:dark){:root{--bg:#0d1330;--ink:#e8ecff;--soft:#aab5e8;--tint:#1a2350;--line:#38437f;--cobalt:#93a9ff;--on:#0d1330;--red:#ff8d80;--green:#63dd9c;--sql:#d3dcf8;--sqd:#7389cf}}
+:root{color-scheme:light dark;height:100%;--bg:#ffffff;--ink:#141d4f;--soft:#525c96;--tint:#eef1fc;--line:#c9d1f0;--cobalt:#2b46b8;--on:#ffffff;--red:#c2241a;--green:#0a7440;--sql:#eef2fd;--sqd:#93a8e0;--you:#2b46b8;--opp:#8f8f99;--bad:#c2241a;--lowband:rgb(194 36 26/.08);--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px))}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1330;--ink:#e8ecff;--soft:#aab5e8;--tint:#1a2350;--line:#38437f;--cobalt:#93a9ff;--on:#0d1330;--red:#ff8d80;--green:#63dd9c;--sql:#d3dcf8;--sqd:#7389cf;--you:#7d95f0;--opp:#5d6480;--bad:#ec7566;--lowband:rgb(236 117 102/.13)}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
@@ -130,6 +130,29 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .wk{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 .wk p{display:flex;justify-content:space-between;gap:10px}
 .gl small,.wk small{font-size:14px;color:var(--soft)}
+#progress h3{font-size:16px;font-weight:600;margin:22px 0 4px}
+.ro{font-size:14px;min-height:20px;margin-top:10px;font-variant-numeric:tabular-nums}
+.chart{margin-top:4px}
+.chart svg{display:block;touch-action:pan-y;overflow:visible}
+.chart .gr{stroke:var(--line);stroke-width:1}
+.chart .ax{fill:var(--soft);font-size:11px}
+.chart .lb{fill:var(--ink);font-size:12px;font-weight:600}
+.chart .lowband{fill:var(--lowband)}
+.chart path{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.chart .thin{stroke:var(--you);stroke-width:1;opacity:.2}
+.chart .you{stroke:var(--you);stroke-width:2}
+.chart .opp{stroke:var(--opp);stroke-width:2}
+.chart .bad{fill:var(--bad);stroke:var(--bg);stroke-width:2}
+.chart .cross{stroke:var(--ink);stroke-width:1;opacity:.45}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--soft);margin-top:8px}
+.lg i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px;border-radius:1px}
+.lg .you{background:var(--you)}
+.lg .opp{background:var(--opp)}
+.lg .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.ck{border-collapse:collapse;margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums;width:100%}
+.ck th,.ck td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);font-weight:500}
+.ck th:first-child{text-align:left;padding-left:0}
+.ck tr:first-child th{color:var(--soft)}
 @media(min-width:680px){
 .app{grid-template-rows:auto minmax(0,1fr);max-width:1180px;margin:0 auto}
 .tabs{order:-1;padding-top:env(safe-area-inset-top,0px);border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(3,max-content);padding-inline:8px}
@@ -348,6 +371,25 @@ function train(o={}){
 // ---- progress: the costliest leak first, then tactics, slipped wins, weeks, clock and your own answers.
 // Every row trains its moves when tapped. Points are win chance lost, where 1 point is a win.
 function drill(L){Object.assign(st,{practice:true,q:shuffle(ids(L)),t:0,phase:'',tab:'train'});go()}
+// the clock chart: time left after each of your moves, the middle of your games against your opponents', mistakes as dots
+function drawClock(el,G,A,O,LOW){
+  const W=el.clientWidth||340,H=210,L=34,R=70,T=8,B=22,base=G[0].base,n=Math.max(A.length,O.length,...G.map(g=>g.clocks.me.length)),X=Math.max(30,Math.min(60,Math.ceil(n/10)*10));
+  const x=m=>L+Math.min(m,X)/X*(W-L-R),y=s=>T+(1-Math.max(0,s)/base)*(H-T-B);
+  const line=(a,c)=>a.length?`<path class="${c}" d="M${[[0,base],...a.map((s,k)=>[k+1,s])].filter(p=>p[0]<=X).map(([m,s])=>x(m).toFixed(1)+' '+y(s).toFixed(1)).join('L')}"/>`:'';
+  let h=`<rect class="lowband" x="${L}" y="${y(LOW)}" width="${W-L-R}" height="${y(0)-y(LOW)}"/>`;
+  for(let j=0;j<=5;j++){const s=base*j/5;h+=`<line class="gr" x1="${L}" x2="${W-R}" y1="${y(s)}" y2="${y(s)}"/><text class="ax" x="${L-6}" y="${y(s)+4}" text-anchor="end">${Math.round(s/60)}${j===5?' min':''}</text>`}
+  for(let m=10;m<=X;m+=10)h+=`<text class="ax" x="${x(m)}" y="${H-5}" text-anchor="middle">${m===10?'move ':''}${m}</text>`;
+  h+=G.map(g=>line(g.clocks.me,'thin')).join('')+line(O,'opp')+line(A,'you');
+  for(const g of G)for(const m of g.moments)if(m.clk!=null&&m.no<=X)h+=`<circle class="bad" cx="${x(m.no)}" cy="${y(m.clk)}" r="4"/>`;
+  if(A.length&&O.length){const a=y(A[A.length-1]),o=y(O[O.length-1]);if(Math.abs(a-o)>=13)h+=`<text class="lb" x="${x(A.length)+6}" y="${a+4}">You</text><text class="lb" x="${x(O.length)+6}" y="${o+4}">Opponents</text>`}
+  h+=`<line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" visibility="hidden"/>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="Time left after each move. The table below has the numbers.">${h}</svg>`;
+  const svg=el.firstChild,cross=svg.querySelector('.cross'),ro=$('ro');
+  const show=e=>{const r=svg.getBoundingClientRect(),m=Math.round((e.clientX-r.left-L)/(W-L-R)*X),a=A[m-1],o=O[m-1];if(m<1||a==null&&o==null)return;
+    cross.setAttribute('x1',x(m));cross.setAttribute('x2',x(m));cross.setAttribute('visibility','visible');
+    ro.textContent=[`Move ${m}`,a!=null?clock(a)+' you':'',o!=null?clock(o)+' opponents':''].filter(Boolean).join(' · ')};
+  svg.onpointerdown=show;svg.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)show(e)};
+}
 function progress(){
   const gs=DATA.slice(-30),ms=gs.flatMap(g=>g.moments),sets=[],keepSet=L=>sets.push(L)-1;
   const pts=L=>L.reduce((t,m)=>t+m.before-m.after,0)/100,p1=x=>x.toFixed(1),pl=(n,w,ws)=>`${n} ${n===1?w:ws||w+'s'}`;
@@ -364,18 +406,34 @@ function progress(){
     const name=w===now?'This week':w===add(now,-7)?'Last week':`${fmt(w,{month:'short'})} to ${fmt(add(w,6),{month:'short'})}`;
     const elo=['Lichess','Chess.com'].map(x=>{const L=G.filter(g=>g.site===x&&+g.me).map(g=>+g.me);return L.length?`${x} ${L[0]}${L[L.length-1]!==L[0]?` to ${L[L.length-1]}`:''}`:''}).filter(Boolean).join(', ');
     return`<div class="wk"><p><b>${name}</b><span>${(k/n).toFixed(1)} mistakes a game</span></p><small>${pl(n,'game')}, ${pl(c('Win'),'win')}, ${pl(c('Draw'),'draw')}, ${pl(c('Loss'),'loss','losses')}</small>${elo?`<small>Rating ${esc(elo)}</small>`:''}</div>`};
-  const words=REASONS.map(([k,t])=>[t,ms.filter(m=>got(m).includes(k))]),cards=all.filter(m=>st.cards[m.id]);
+  const cards=all.filter(m=>st.cards[m.id]);
+  // your clock: every move counts, so the rates have a fair base
+  const mv=[];for(const g of gs){const c=g.clocks&&g.clocks.me;if(!c||!c.length)continue;const low=Math.max(30,g.base/10);c.forEach((s,k)=>{const before=k?c[k-1]:g.base;mv.push({before,spent:before-s+(g.inc||0),low,m:g.moments.find(x=>x.no===k+1)})})}
+  const tcs={};for(const g of gs)tcs[g.base+'+'+(g.inc||0)]=(tcs[g.base+'+'+(g.inc||0)]||0)+1;
+  const [BASE,INC]=(Object.entries(tcs).sort((a,b)=>b[1]-a[1])[0]||['600+0'])[0].split('+').map(Number),LOW=Math.max(30,BASE/10);
+  const G=gs.filter(g=>g.clocks&&g.clocks.me&&g.clocks.me.length&&g.base===BASE&&(g.inc||0)===INC),under=side=>G.filter(g=>g.clocks[side].some(s=>s<=LOW)).length;
+  const med=side=>{const out=[];for(let k=0;;k++){const v=G.map(g=>g.clocks[side][k]).filter(s=>s!=null).sort((a,b)=>a-b);if(!v.length||v.length<Math.max(Math.min(3,G.length),G.length/4))return out;out.push((v[(v.length-1)>>1]+v[v.length>>1])/2)}};
+  const A=med('me'),O=med('them'),cps=[10,20,30,40].filter(k=>A[k-1]!=null||O[k-1]!=null),cell=(a,k)=>`<td>${a[k-1]!=null?clock(a[k-1]):''}</td>`;
+  const rateBars=rows=>{const r=rows.map(([t,f])=>{const x=mv.filter(f),L=x.filter(y=>y.m).map(y=>y.m);return{t,n:x.length,L,v:x.length?L.length/x.length:0}}).filter(r=>r.n),mx=Math.max(.001,...r.map(x=>x.v));
+    return r.map(x=>{const b=x.L.length?'button':'div';return`<${b} class="hb"${x.L.length?` data-set="${keepSet(x.L)}"`:''}><span>${esc(x.t)}</span><div><i style="width:${x.v/mx*100}%"></i></div><span>${x.L.length?`1 in ${Math.round(x.n/x.L.length)} moves`:`none in ${x.n}`}</span></${b}>`}).join('')};
+  const clockHTML=!mv.length?'':`<h2>Your clock</h2>`
+    +(G.length>1?`<p>You went under ${clock(LOW)} in ${pl(under('me'),'game')} of your last ${G.length}. Your opponents did in ${under('them')}.</p><p class="ro" id="ro">Tap the chart to read both clocks at any move.</p><div class="chart" id="clk"></div>`
+      +`<p class="lg"><span><i class="you"></i>You</span><span><i class="opp"></i>Opponents</span><span><i class="dot"></i>Key mistake</span></p><p class="key">The thick lines are the typical clock, the middle of your games at each move. Thin lines are single games. The shaded strip is ${clock(LOW)} or less.</p>`
+      +(cps.length?`<table class="ck"><tr><th></th>${cps.map((k,j)=>`<th>${j?'':'Move '}${k}</th>`).join('')}</tr><tr><th>You</th>${cps.map(k=>cell(A,k)).join('')}</tr><tr><th>Opponents</th>${cps.map(k=>cell(O,k)).join('')}</tr></table>`:''):'')
+    +`<h3>Key mistakes by time left</h3>${rateBars([[`More than ${clock(3*LOW)}`,x=>x.before>3*x.low],[`${clock(LOW)} to ${clock(3*LOW)}`,x=>x.before>x.low&&x.before<=3*x.low],[`${clock(LOW)} or less`,x=>x.before<=x.low]])}`
+    +`<h3>Key mistakes by think time</h3>${rateBars([['Under 6 s',x=>x.spent<6],['6 to 14 s',x=>x.spent>=6&&x.spent<15],['15 s or more',x=>x.spent>=15]])}`
+    +`<p class="key">Out of all your moves, how often one was a key mistake. Tap a row to train those mistakes.</p>`;
   $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`
       +(leaks.length>1?`<h2>Other leaks</h2>${bars(leaks.slice(1).map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:''):ms.length?'':'<h1>No mistakes yet</h1>')
+    +clockHTML
     +(tacs.length?`<h2>Tactics you miss</h2>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'')
     +`<h2>Wins that slipped away</h2>`+(slip.length?`<p class="key" style="margin:0 0 6px">${slip.length} of your last ${pl(gs.length,'game')}, where you were winning and did not win. Tap one to see it.</p>${slip.slice(0,6).map(g=>{const m=g.moments.find(x=>x.before>=85);return`<button class="gl" data-go="${esc(m.id)}"><span>${esc(fmt(g.day))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}</span><small>${esc(label(m,m.san))}, winning → ${STATE(m.after)}</small></button>`}).join('')}<button class="btn" data-set="${keepSet(sm)}" style="margin-top:6px">Train these ${sm.length}</button>`:`<p>None in your last ${pl(gs.length,'game')}.</p>`)
     +`<h2>Week by week</h2>${weeks.map(week).join('')}`
-    +`<h2>Your clock</h2>${bars([['Under 6 s',ms.filter(m=>m.spent!=null&&m.spent<6)],['6 to 14 s',ms.filter(m=>m.spent>=6&&m.spent<15)],['15 s or more',ms.filter(m=>m.spent>=15)],['Low on time',ms.filter(m=>facts(m).low)]],true)}<p class="key">How long you thought before each mistake. Low on time means a tenth of your clock or less.</p>`
-    +`<h2>In your words</h2>${words.some(x=>x[1].length)?bars(words):'<p>Tap what went wrong under each mistake, and it is counted here.</p>'}`
     +`<h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
   $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go]');if(!b)return;if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
+  if($('clk'))drawClock($('clk'),G,A,O,LOW);
   $('bk').onclick=async()=>{
     const f=new File([backup()],`daily-chess-backup-${iso(new Date())}.json`,{type:'application/json'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}catch(e){if(e.name!=='AbortError')$('msg').textContent='The backup could not be saved.'}

@@ -11,8 +11,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 - Stockfish picks from the same list for each mistake. Its picks are shown as labels, together with where the
   game stood (for example winning to equal), how long you thought and the time left. They also come first in your row.
 - **Progress** starts with your biggest leak, the label that cost you the most points lately, and a habit to fix it.
-  Then come the tactics you miss, wins that slipped away, each week's results and rating, your clock and your own
-  answers. Tap any row to train those moves. A point is a win, worked out from your chances before and after each mistake.
+  Then comes your clock, with the time left at every move next to your opponents' and how often a move was a key
+  mistake. After that come the tactics you miss, wins that slipped away and each week's results and rating. Tap any
+  row to train those moves. A point is a win, worked out from your chances before and after each mistake.
 
 ## How it works
 
