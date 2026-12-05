@@ -8,7 +8,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 - **Today** goes over the games of a day, with up to three key mistakes per game.
 - Each mistake is labelled by kind (missed tactic, allowed tactic or strategy), by where the game stood
   (for example winning to equal) and by the clock (quick move, long think or low on time).
-- **Progress** counts those labels, and what it cost each time.
+- Under each mistake you can tap what went wrong, for example missed their threat, calculated wrong or
+  wrong plan. Swipe the row for more, and tap as many as fit. The likely ones for that kind of mistake come first.
+- **Progress** counts those labels and your answers, and what it cost each time.
 
 ## How it works
 

@@ -22,19 +22,19 @@
    COLOUR white ground, deep cobalt ink, cobalt-tint squares, red and green arrows
    TYPE Newsreader + Instrument Sans
    LAYOUT phone: date, board edge to edge, caption, reasons, tabs. Laptop: board left, column right */
-:root{color-scheme:light dark;height:100%;--bg:#ffffff;--ink:#141d4f;--soft:#525c96;--tint:#eef1fc;--line:#c9d1f0;--cobalt:#2b46b8;--on:#ffffff;--red:#c2241a;--green:#0a7440;--sql:#eef2fd;--sqd:#93a8e0}
+:root{color-scheme:light dark;height:100%;--bg:#ffffff;--ink:#141d4f;--soft:#525c96;--tint:#eef1fc;--line:#c9d1f0;--cobalt:#2b46b8;--on:#ffffff;--red:#c2241a;--green:#0a7440;--sql:#eef2fd;--sqd:#93a8e0;--gl:max(16px,env(safe-area-inset-left,0px));--gr:max(16px,env(safe-area-inset-right,0px))}
 @media (prefers-color-scheme:dark){:root{--bg:#0d1330;--ink:#e8ecff;--soft:#aab5e8;--tint:#1a2350;--line:#38437f;--cobalt:#93a9ff;--on:#0d1330;--red:#ff8d80;--green:#63dd9c;--sql:#d3dcf8;--sqd:#7389cf}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 "Instrument Sans",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
 button,select{font:inherit;color:inherit}
-html{touch-action:manipulation}
-button{cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+*{touch-action:manipulation}
+button{cursor:pointer;-webkit-user-select:none;user-select:none}
 h1,h2,.why,.date{font-family:Newsreader,Georgia,serif;font-weight:600;letter-spacing:-.01em;margin:0}
 p{margin:0}
 a{color:var(--cobalt)}
 :focus-visible{outline:3px solid var(--cobalt);outline-offset:2px}
-.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.gut{padding-left:var(--gl);padding-right:var(--gr)}
 .app{height:100vh;height:100dvh;min-height:540px;display:grid;grid-template-rows:minmax(0,1fr) auto}
 .view{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .top{padding-top:max(6px,env(safe-area-inset-top,0px));padding-bottom:4px}
@@ -78,11 +78,14 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .chance b{font-weight:600;white-space:nowrap}
 .bar{height:8px;border-radius:4px;background:var(--tint);position:relative;overflow:hidden}
 .bar i{position:absolute;top:0;bottom:0}
-.rs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.rs{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 calc(-1*var(--gr)) 0 calc(-1*var(--gl));padding-left:var(--gl)}
+.rs::-webkit-scrollbar{display:none}
+.rs::after{content:"";flex:0 0 calc(var(--gr) - 8px)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
 .chips span{font-size:13px;line-height:1;padding:6px 9px;border-radius:13px;background:var(--tint);white-space:nowrap}
 .chips .hot{color:var(--red);font-weight:600}
 .rs button,.btn{min-height:46px;border:1px solid var(--line);border-radius:6px;background:none;font-size:13px;line-height:1.15;font-weight:500;padding:4px}
+.rs button{flex:none;min-height:42px;border-radius:21px;padding:0 15px;font-size:14px;white-space:nowrap}
 .rs button:hover,.btn:hover,.mv:hover{border-color:var(--cobalt)}
 .rs [aria-pressed=true],.btn.pri{background:var(--cobalt);border-color:var(--cobalt);color:var(--on)}
 .btn{font-size:16px;padding:8px 16px}
@@ -139,8 +142,8 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .stage,.panel{margin-top:12px}
 .date{font-size:28px}
 .why{font-size:20px}
-.rs{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.rs button{font-size:15px}
+.rs{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
+.rs::after{display:none}
 }
 @media(max-width:679px){#p2{min-height:268px}}
 @media(max-height:640px) and (max-width:679px){.chance{display:none}}
@@ -176,7 +179,8 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 <script src="pieces.js"></script>
 <script>
 {
-const REASONS=["Didn't see it","Saw it, misjudged"];
+const REASONS=[['threat','Missed their threat'],['reply','Missed their reply'],['mine','Missed my tactic'],['only','Missed the only move'],['calc','Calculated wrong'],['plan','Wrong plan'],['trade','Bad trade'],['greedy','Too greedy'],['passive','Too passive'],['book',"Didn't know the opening"],['focus','Lost focus']],NAME=Object.fromEntries(REASONS);
+const FIRST={allowed:['threat','reply','only','calc','greedy'],missed:['mine','calc','passive'],strategy:['plan','trade','passive','greedy','book','only']};   // the likely ones for each kind come first
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -185,8 +189,11 @@ const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
 const st={tab:'train',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
 const migrate=r=>{const o={};for(const[k,v]of Object.entries(r||{}))if(v===0||v===2)o[k]=v?1:0;return o};   // the old four reasons: keep 'didn't see' and 'calculated wrong'; the clock answers the other two now
-try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards'])if(s[k])st[k]=s[k];if(s.rv!==2)st.reasons=migrate(st.reasons)}catch(e){}
-const keep=()=>({rv:2,reasons:st.reasons,seen:st.seen,cards:st.cards});
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards'])if(s[k])st[k]=s[k];if(!(s.rv>=2))st.reasons=migrate(st.reasons)}catch(e){}
+const keep=()=>({rv:3,reasons:st.reasons,seen:st.seen,cards:st.cards});
+// answers are lists of reasons now. A number is an answer from December 4: 0 didn't see it, 1 saw it but misjudged
+const OLD={missed:['mine','calc'],allowed:['reply','calc'],strategy:['plan','plan']};
+const got=m=>{const v=st.reasons[m.id];return Array.isArray(v)?v.filter(k=>NAME[k]):v===0||v===1?[(OLD[m.kind]||OLD.strategy)[v]]:[]};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch(e){}};
 const dayName=d=>d===iso(new Date())?'Today, '+fmt(d):d===iso(new Date(Date.now()-864e5))?'Yesterday, '+fmt(d):fmt(d,{weekday:'long'});
 const onDay=d=>all.filter(m=>m.g.day===d),unseen=L=>L.filter(m=>!st.seen[m.id]);
@@ -244,11 +251,14 @@ function chipsHTML(m){
   if(f.left!=null)c.push([f.low?`Low on time, ${clock(f.left)} left`:`${f.pace?f.pace+', ':''}${clock(f.left)} left`,f.low?'hot':'']);
   return `<p class="chips">${c.map(([t,k])=>`<span class="${k}">${esc(t)}</span>`).join('')}</p>`;
 }
-const reasonHTML=m=>`<div class="rs" role="group" aria-label="Did you see the better move in the game?">${REASONS.map((r,j)=>`<button data-r="${j}" aria-pressed="${st.reasons[m.id]===j}">${esc(r)}</button>`).join('')}</div>`;
+function reasonHTML(m){
+  const f=FIRST[m.kind]||[],on=got(m);
+  return `<div class="rs" role="group" aria-label="What went wrong? Pick any">${[...f,...REASONS.map(r=>r[0]).filter(k=>!f.includes(k))].map(k=>`<button data-r="${k}" aria-pressed="${on.includes(k)}">${esc(NAME[k])}</button>`).join('')}</div>`;
+}
 function tap(b,m,v,again){
   const d=b.dataset;
   if(d.ln){mark(m);const same=v.line===d.ln;v.line=same?null:d.ln;v.k=same?0:1;again(!same)}
-  else if(d.r){mark(m);const r=+d.r;if(st.reasons[m.id]===r)delete st.reasons[m.id];else st.reasons[m.id]=r;save();again()}
+  else if(d.r){mark(m);const was=got(m),L=was.filter(k=>k!==d.r),on=L.length===was.length;if(on)L.push(d.r);if(L.length)st.reasons[m.id]=L;else delete st.reasons[m.id];save();b.setAttribute('aria-pressed',on)}   // no redraw, so the row keeps its place
   else if(d.a==='back'){v.k=Math.max(0,v.k-1);again()}
   else if(d.a==='fwd'){if(v.k<m[v.line].length){v.k++;again(true)}}
   else if(d.a==='close'){v.line=null;v.k=0;again()}
@@ -338,7 +348,8 @@ function progress(){
   const last=days.slice(0,10).reverse(),top=Math.max(1,...last.map(d=>onDay(d).length)),h=Math.max(5,Math.min(30,Math.floor(140/top)-3));
   const cost=x=>x.length?Math.round(x.reduce((t,m)=>t+m.before-m.after,0)/x.length):0;
   const group=(title,rows,note)=>{const r=rows.map(([t,f])=>{const x=ms.filter(f);return{t,n:x.length,c:cost(x)}}),mx=Math.max(1,...r.map(x=>x.n));return`<h2>${title}</h2>`+r.map(x=>`<div class="hb"><span>${esc(x.t)}</span><div><i style="width:${x.n/mx*100}%"></i></div><span>${x.n}${x.n?`, cost ${x.c}`:''}</span></div>`).join('')+(note?`<p class="key">${note}</p>`:'')};
-  const cards=all.filter(m=>st.cards[m.id]),tagged=ms.some(m=>st.reasons[m.id]!=null);
+  const cards=all.filter(m=>st.cards[m.id]),tagged=ms.some(m=>got(m).length);
+  const words=REASONS.map(([k,t])=>[t,m=>got(m).includes(k)]).map(r=>[...r,ms.filter(r[1]).length]).filter(r=>r[2]).sort((a,b)=>b[2]-a[2]);
   $('progress').innerHTML=`<h1>${per} key mistakes per game</h1><p class="key" style="margin-top:6px">In your last ${gs.length} games</p>
   <div class="days" style="--n:${last.length};--h:${h}px">${last.map(d=>{const n=DATA.filter(g=>g.day===d).length,k=onDay(d).length;return`<div><b>${(k/n).toFixed(1)}</b>${'<i></i>'.repeat(k)||'<i class="z"></i>'}</div>`}).join('')}</div>
   <div class="dl" style="--n:${last.length}">${last.map((d,j)=>`<span>${j===0||d.slice(8)==='01'?fmt(d,{month:'short'}):+d.slice(8)}</span>`).join('')}</div>
@@ -346,7 +357,7 @@ function progress(){
   ${group('What kind of mistakes',[['Missed tactic',m=>m.kind==='missed'],['Allowed tactic',m=>m.kind==='allowed'],['Strategy',m=>m.kind==='strategy']],'A tactic wins or loses material, or mates, within a few moves. Strategy mistakes are slower.')}
   ${group('How the game stood',[['Winning',m=>m.before>=85],['Better',m=>m.before>=60&&m.before<85],['Equal',m=>m.before>40&&m.before<60],['Worse',m=>m.before<=40]])}
   ${group('Your clock',[['Under 6 s',m=>m.spent!=null&&m.spent<6],['6 to 14 s',m=>m.spent>=6&&m.spent<15],['15 s or more',m=>m.spent>=15],['Low on time',m=>facts(m).low]],'Cost is the average drop in win chance, so 40 means 80% became 40%. Low on time means a tenth of the clock or less.')}
-  ${tagged?group('In your words',REASONS.map((r,j)=>[r,m=>st.reasons[m.id]===j])):'<h2>In your words</h2><p>Tap whether you saw the better move, and it is counted here.</p>'}
+  ${tagged?group('In your words',words):'<h2>In your words</h2><p>Tap what went wrong under each mistake, and it is counted here.</p>'}
   <h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
@@ -360,7 +371,7 @@ function progress(){
 const backup=()=>JSON.stringify({app:'daily-chess',saved:new Date().toISOString(),...keep()});
 function restore(t){
   const b=JSON.parse(t);if(b.app!=='daily-chess')throw new Error('wrong file');
-  Object.assign(st.reasons,b.rv===2?b.reasons:migrate(b.reasons));Object.assign(st.seen,b.seen);
+  Object.assign(st.reasons,b.rv>=2?b.reasons:migrate(b.reasons));Object.assign(st.seen,b.seen);
   for(const[k,c]of Object.entries(b.cards||{}))if(!st.cards[k]||c.l>st.cards[k].l)st.cards[k]={l:Math.max(1,Math.min(7,+c.l||1)),d:+c.d||0};
   save();badge();
 }
@@ -391,6 +402,15 @@ document.querySelector('.tabs').onclick=e=>{const t=e.target.closest('button')?.
 addEventListener('keydown',e=>{const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0;if(!d||st.tab==='progress'||e.target.tagName==='SELECT')return;const t=st.tab==='today';if((t?st.v:st.w).line)$(t?'p1':'p2').querySelector(`[data-a=${d>0?'fwd':'back'}]`)?.click();else if(t)move(d)});
 addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&stamp)load().catch(()=>{})});
 load().then(()=>{$('loading').hidden=true;document.querySelector('.app').hidden=false}).catch(()=>{$('loading').textContent='Your games could not be loaded. Check your connection and open the page again.'});
+// iPhones can still zoom on a quick second tap, so a quick second tap becomes a plain click instead
+let t0=null,lastTap=0;
+addEventListener('touchstart',e=>{const t=e.touches[0];t0=e.touches.length===1?[t.clientX,t.clientY]:null},{passive:true});
+addEventListener('touchend',e=>{
+  const t=e.changedTouches[0],now=performance.now(),tap=!!t0&&!e.touches.length&&Math.hypot(t.clientX-t0[0],t.clientY-t0[1])<10,quick=tap&&now-lastTap<400;
+  lastTap=tap?now:0;if(!quick)return;
+  const el=document.elementFromPoint(t.clientX,t.clientY);if(!el||el.closest('select,input'))return;
+  e.preventDefault();if(!el.closest(':disabled'))el.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));
+},{passive:false});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 navigator.storage?.persist?.();
 }
