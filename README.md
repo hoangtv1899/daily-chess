@@ -5,7 +5,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 - **Train** opens first. It shows each mistake without the answer, and explains it after you find the
   better move. If that is the best move and only one good move follows, it asks for up to 2 more. Moves come
   back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months, in shuffled order.
-- **Today** goes over the games of a day, with up to three key mistakes per game.
+- **Today** goes over the games of a day, with up to three key mistakes per game. For a tactic, a CLAMP strip
+  (Checks, Loose pieces, Alignments, Mobility, Passed pawns) lights up the checks that would have caught it, with what
+  was there. Tap a letter to see its question.
 - Under each mistake you can tap what went wrong, for example missed their threat, calculated wrong or
   wrong plan. Swipe the row for more, and tap as many as fit.
 - Stockfish picks from the same list for each mistake. Its picks are shown as labels, together with where the

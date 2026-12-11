@@ -307,6 +307,51 @@ def motifs_of(b, m):
     return out
 
 
+def clamp_of(b, m):
+    """Which letters of the CLAMP check (Checks, Loose pieces, Alignments, Mobility, Passed pawns) would have caught
+    the tactic, each with a detail: {'side': 'theirs' for one you walked into or 'yours' for one you missed, 'c': [...]}."""
+    mo = m.get('motifs') or {}
+    side = 'theirs' if 'theirs' in mo else 'yours' if 'yours' in mo else None
+    if not side:
+        return {}
+    mv = chess.Move.from_uci(m['uci'])
+    start = b.copy(stack=False)
+    if side == 'theirs':
+        start.push(mv)
+    att, x, check, loose, pawn = start.turn, start.copy(stack=False), None, None, None
+    mating, last, worth = mo[side] in ('mate', 'backrank'), None, 0
+    for i, t in enumerate(m['yours'][1:] if side == 'theirs' else m['better']):
+        san, u = t.split(' ')
+        u = chess.Move.from_uci(u)
+        if u not in x.legal_moves:
+            break
+        if x.turn == att:
+            if check is None and x.gives_check(u) and (i == 0 or mating):      # the first reply, or the checks of a mating attack
+                check = [san, i]
+            s = u.to_square
+            if (i <= 4 and x.is_capture(u) and not x.is_en_passant(u) and last != (s, True)       # not a recapture
+                    and VALUE[x.piece_type_at(s)] > worth):                                      # the most valuable one
+                cheapest = min(VALUE[x.piece_type_at(a)] or 100 for a in x.attackers(att, s))
+                if len(x.attackers(att, s)) > len(x.attackers(not att, s)) or cheapest < VALUE[x.piece_type_at(s)]:
+                    loose, worth = [f"{NAME[x.piece_type_at(s)]} on {chess.square_name(s)}"], VALUE[x.piece_type_at(s)]
+                    if side == 'theirs' and s != mv.to_square and s in b.attacks(mv.from_square) and s not in start.attacks(mv.to_square):
+                        loose.append(1)                               # your move stopped defending it
+            if pawn is None and u.promotion:
+                pawn = chess.square_name(u.from_square)
+        last = (u.to_square, x.is_capture(u))
+        x.push(u)
+    out = [['C'] + check] if check else []
+    if loose:
+        out.append(['L'] + loose)
+    if mo[side] in ('pin', 'skewer', 'discovered'):
+        out.append(['A', mo[side]])
+    if mo[side] in ('backrank', 'stalemate'):
+        out.append(['M', mo[side]])
+    if pawn or mo[side] == 'promotion':
+        out.append(['P', pawn or ''])
+    return {'side': side, 'c': out} if out else {}
+
+
 def continuation(eng, b, best):
     """After the best move: the reply, then the next move, while there is only one good move.
     Each step is {'o': reply, 's': next move, 'a': moves that also count, 'l': legal moves}."""
@@ -371,6 +416,7 @@ def moment(eng, row):
          'legal': [x.uci() for x in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
     m['tags'] = tags_of(eng, b, m)
     m['motifs'] = motifs_of(b, m)
+    m['clamp'] = clamp_of(b, m)
     return m
 
 
@@ -415,7 +461,7 @@ def analyse_game(eng, item, cfg, zone):
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -431,6 +477,8 @@ def upgrade(eng, item, g):
                 m['tags'] = tags_of(eng, board.copy(), m)
             if 'motifs' not in m:
                 m['motifs'] = motifs_of(board.copy(), m)
+            if 'clamp' not in m:
+                m['clamp'] = clamp_of(board.copy(), m)
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
