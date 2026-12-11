@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url), own = url.origin === location.origin, font = FONTS.includes(url.hostname);
   if (e.request.method !== 'GET' || !(own || font)) return;
   const key = own ? url.origin + url.pathname : url.href;            // data.json?t=... is one entry
-  const fresh = () => fetch(e.request).then(r => {
+  const fresh = () => fetch(own ? url.href : e.request, own ? { cache: 'no-cache' } : undefined).then(r => {   // ask the server each time, so a new page shows at once
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
     return r;
   });

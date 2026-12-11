@@ -289,7 +289,7 @@ function chipsHTML(m){
 // CLAMP: the five checks before a move. The ones that would have caught this tactic are lit, with what was there
 const CLAMP=[['C','Checks'],['L','Loose pieces'],['A','Alignments'],['M','Mobility'],['P','Passed pawns']];
 function clampSay(m,k){
-  const c=m.clamp,h=c.c.find(x=>x[0]===k),th=c.side==='theirs',d=h&&h[1];
+  const c=m.clamp,h=(c.c||[]).find(x=>x[0]===k),th=c.side?c.side==='theirs':!(m.motifs&&m.motifs.yours&&!m.motifs.theirs),d=h&&h[1];
   if(!h)return{C:th?`Did ${m.san} allow a check?`:'Did you have a check?',L:th?`Did ${m.san} leave anything loose?`:'Was anything of theirs loose?',A:'Was anything lined up on a rank, file or diagonal?',M:'Was a king or a piece short of squares?',P:'Could a passed pawn run?'}[k]+' Not this time.';
   return{C:th?(h[2]?`They had a mating attack with ${d}.`:`After ${m.san} they had ${d}.`):(h[2]?`You had a mating attack with ${d}.`:`You had ${d}.`),
     L:th?(h[2]?`${m.san} stopped defending your ${d}.`:`Your ${d} was loose.`):`Their ${d} was loose.`,
@@ -298,9 +298,10 @@ function clampSay(m,k){
     P:`${th?'Their':'Your'} pawn${d?` on ${d}`:''} could promote.`}[k];
 }
 function clampHTML(m){
-  const c=m.clamp;if(!c||!c.c||!c.c.length)return'';
-  const on=new Set(c.c.map(x=>x[0])),k=st.cl&&st.cl[0]===m.id?st.cl[1]:c.c[0][0];
-  return `<div class="clamp"><div class="cls" role="group" aria-label="CLAMP check">${CLAMP.map(([x,t])=>`<button data-cl="${x}" class="${on.has(x)?'on':''}" aria-pressed="${x===k}" aria-label="${t}${on.has(x)?', would have caught it':''}">${x}</button>`).join('')}</div><p class="clt"><b>${CLAMP.find(x=>x[0]===k)[1]}.</b> ${esc(clampSay(m,k))}</p></div>`;
+  const c=m.clamp;if(!c)return'';                                   // older data has no CLAMP yet
+  const L=c.c||[],on=new Set(L.map(x=>x[0])),k=st.cl&&st.cl[0]===m.id?st.cl[1]:L.length?L[0][0]:'';
+  const say=k?`<b>${CLAMP.find(x=>x[0]===k)[1]}.</b> ${esc(clampSay(m,k))}`:esc(m.kind==='strategy'?'Nothing lit. This was a slower mistake, not a tactic.':'Nothing lit. This tactic has no simple pattern.');
+  return `<div class="clamp"><div class="cls" role="group" aria-label="CLAMP check">${CLAMP.map(([x,t])=>`<button data-cl="${x}" class="${on.has(x)?'on':''}" aria-pressed="${x===k}" aria-label="${t}${on.has(x)?', would have caught it':''}">${x}</button>`).join('')}</div><p class="clt">${say}</p></div>`;
 }
 function reasonHTML(m){
   const on=got(m);
