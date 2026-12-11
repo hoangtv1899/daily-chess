@@ -149,6 +149,10 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .lg .you{background:var(--you)}
 .lg .opp{background:var(--opp)}
 .lg .dot{width:8px;height:8px;border-radius:50%;background:var(--bad)}
+.chart .zero{stroke:var(--soft);stroke-width:1;opacity:.8}
+.seg{display:inline-flex;gap:2px;padding:2px;margin-top:12px;border:1px solid var(--line);border-radius:8px}
+.seg button{border:0;background:none;border-radius:6px;padding:6px 12px;font-size:14px;font-weight:500;color:var(--soft)}
+.seg [aria-pressed=true]{background:var(--tint);color:var(--ink)}
 .ck{border-collapse:collapse;margin-top:12px;font-size:14px;font-variant-numeric:tabular-nums;width:100%}
 .ck th,.ck td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);font-weight:500}
 .ck th:first-child{text-align:left;padding-left:0}
@@ -371,23 +375,24 @@ function train(o={}){
 // ---- progress: the costliest leak first, then tactics, slipped wins, weeks, clock and your own answers.
 // Every row trains its moves when tapped. Points are win chance lost, where 1 point is a win.
 function drill(L){Object.assign(st,{practice:true,q:shuffle(ids(L)),t:0,phase:'',tab:'train'});go()}
-// the clock chart: time left after each of your moves, the middle of your games against your opponents', mistakes as dots
-function drawClock(el,G,A,O,LOW){
-  const W=el.clientWidth||340,H=210,L=34,R=70,T=8,B=22,base=G[0].base,n=Math.max(A.length,O.length,...G.map(g=>g.clocks.me.length)),X=Math.max(30,Math.min(60,Math.ceil(n/10)*10));
-  const x=m=>L+Math.min(m,X)/X*(W-L-R),y=s=>T+(1-Math.max(0,s)/base)*(H-T-B);
-  const line=(a,c)=>a.length?`<path class="${c}" d="M${[[0,base],...a.map((s,k)=>[k+1,s])].filter(p=>p[0]<=X).map(([m,s])=>x(m).toFixed(1)+' '+y(s).toFixed(1)).join('L')}"/>`:'';
-  let h=`<rect class="lowband" x="${L}" y="${y(LOW)}" width="${W-L-R}" height="${y(0)-y(LOW)}"/>`;
-  for(let j=0;j<=5;j++){const s=base*j/5;h+=`<line class="gr" x1="${L}" x2="${W-R}" y1="${y(s)}" y2="${y(s)}"/><text class="ax" x="${L-6}" y="${y(s)+4}" text-anchor="end">${Math.round(s/60)}${j===5?' min':''}</text>`}
+// a small line chart: thin lines for single games, thick ones for the typical game, red dots for key mistakes. Tap to read a move
+function drawLines(el,o){
+  const W=el.clientWidth||340,H=210,L=40,R=70,T=8,B=22,X=o.X;
+  const x=m=>L+Math.min(m,X)/X*(W-L-R),y=v=>T+(o.hi-Math.max(o.lo,Math.min(o.hi,v)))/(o.hi-o.lo)*(H-T-B);
+  const path=(a,c)=>{const p=a.filter(q=>q[0]<=X&&q[1]!=null);return p.length>1?`<path class="${c}" d="M${p.map(([m,v])=>x(m).toFixed(1)+' '+y(v).toFixed(1)).join('L')}"/>`:''};
+  let h=`<rect class="lowband" x="${L}" y="${y(o.band[1])}" width="${W-L-R}" height="${y(o.band[0])-y(o.band[1])}"/>`;
+  if(o.bandText&&y(o.band[0])-y(o.band[1])>=20)h+=`<text class="ax" x="${L+6}" y="${y(o.band[1])+14}">${esc(o.bandText)}</text>`;
+  for(const v of o.ticks)h+=`<line class="${v===0&&o.lo<0?'zero':'gr'}" x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}"/><text class="ax" x="${L-6}" y="${y(v)+4}" text-anchor="end">${o.tick(v)}</text>`;
   for(let m=10;m<=X;m+=10)h+=`<text class="ax" x="${x(m)}" y="${H-5}" text-anchor="middle">${m===10?'move ':''}${m}</text>`;
-  h+=G.map(g=>line(g.clocks.me,'thin')).join('')+line(O,'opp')+line(A,'you');
-  for(const g of G)for(const m of g.moments)if(m.clk!=null&&m.no<=X)h+=`<circle class="bad" cx="${x(m.no)}" cy="${y(m.clk)}" r="4"/>`;
-  if(A.length&&O.length){const a=y(A[A.length-1]),o=y(O[O.length-1]);if(Math.abs(a-o)>=13)h+=`<text class="lb" x="${x(A.length)+6}" y="${a+4}">You</text><text class="lb" x="${x(O.length)+6}" y="${o+4}">Opponents</text>`}
+  h+=o.thin.map(a=>path(a,'thin')).join('')+o.lines.map(l=>path(l.a,l.c)).join('');
+  for(const [m,v] of o.dots)if(m<=X&&v!=null)h+=`<circle class="bad" cx="${x(m)}" cy="${y(v)}" r="4"/>`;
+  const ends=o.lines.filter(l=>l.label&&l.a.length).map(l=>{const [m,v]=l.a[l.a.length-1];return{t:l.label,x:x(m)+6,y:y(v)+4}});
+  if(ends.length>1&&Math.abs(ends[0].y-ends[1].y)>=13)h+=ends.map(e=>`<text class="lb" x="${e.x}" y="${e.y}">${esc(e.t)}</text>`).join('');
   h+=`<line class="cross" x1="0" x2="0" y1="${T}" y2="${H-B}" visibility="hidden"/>`;
-  el.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="Time left after each move. The table below has the numbers.">${h}</svg>`;
+  el.innerHTML=`<svg width="${W}" height="${H}" role="img" aria-label="${esc(o.aria)}">${h}</svg>`;
   const svg=el.firstChild,cross=svg.querySelector('.cross'),ro=$('ro');
-  const show=e=>{const r=svg.getBoundingClientRect(),m=Math.round((e.clientX-r.left-L)/(W-L-R)*X),a=A[m-1],o=O[m-1];if(m<1||a==null&&o==null)return;
-    cross.setAttribute('x1',x(m));cross.setAttribute('x2',x(m));cross.setAttribute('visibility','visible');
-    ro.textContent=[`Move ${m}`,a!=null?clock(a)+' you':'',o!=null?clock(o)+' opponents':''].filter(Boolean).join(' · ')};
+  const show=e=>{const r=svg.getBoundingClientRect(),m=Math.round((e.clientX-r.left-L)/(W-L-R)*X),t=m>=1&&m<=X&&o.read(m);if(!t)return;
+    cross.setAttribute('x1',x(m));cross.setAttribute('x2',x(m));cross.setAttribute('visibility','visible');ro.textContent=t};
   svg.onpointerdown=show;svg.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)show(e)};
 }
 function progress(){
@@ -407,20 +412,35 @@ function progress(){
     const elo=['Lichess','Chess.com'].map(x=>{const L=G.filter(g=>g.site===x&&+g.me).map(g=>+g.me);return L.length?`${x} ${L[0]}${L[L.length-1]!==L[0]?` to ${L[L.length-1]}`:''}`:''}).filter(Boolean).join(', ');
     return`<div class="wk"><p><b>${name}</b><span>${(k/n).toFixed(1)} mistakes a game</span></p><small>${pl(n,'game')}, ${pl(c('Win'),'win')}, ${pl(c('Draw'),'draw')}, ${pl(c('Loss'),'loss','losses')}</small>${elo?`<small>Rating ${esc(elo)}</small>`:''}</div>`};
   const cards=all.filter(m=>st.cards[m.id]);
-  // your clock: every move counts, so the rates have a fair base
-  const mv=[];for(const g of gs){const c=g.clocks&&g.clocks.me;if(!c||!c.length)continue;const low=Math.max(30,g.base/10);c.forEach((s,k)=>{const before=k?c[k-1]:g.base;mv.push({before,spent:before-s+(g.inc||0),low,m:g.moments.find(x=>x.no===k+1)})})}
+  // your clock: every move counts, so the rates have a fair base. The gap is your clock minus your opponent's when the move came up
+  const gapOf=g=>{const me=g.clocks.me,th=g.clocks.them,w=g.color==='white',out=[];for(let k=0;k<me.length;k++){const opp=w?(k?th[k-1]:g.base):th[k];if(opp==null)break;out.push((k?me[k-1]:g.base)-opp)}return out};
+  const mv=[];for(const g of gs){const c=g.clocks&&g.clocks.me;if(!c||!c.length)continue;const gp=gapOf(g);c.forEach((s,k)=>{const before=k?c[k-1]:g.base;mv.push({before,spent:before-s+(g.inc||0),gap:gp[k],m:g.moments.find(x=>x.no===k+1)})})}
   const tcs={};for(const g of gs)tcs[g.base+'+'+(g.inc||0)]=(tcs[g.base+'+'+(g.inc||0)]||0)+1;
   const [BASE,INC]=(Object.entries(tcs).sort((a,b)=>b[1]-a[1])[0]||['600+0'])[0].split('+').map(Number),LOW=Math.max(30,BASE/10);
-  const G=gs.filter(g=>g.clocks&&g.clocks.me&&g.clocks.me.length&&g.base===BASE&&(g.inc||0)===INC),under=side=>G.filter(g=>g.clocks[side].some(s=>s<=LOW)).length;
-  const med=side=>{const out=[];for(let k=0;;k++){const v=G.map(g=>g.clocks[side][k]).filter(s=>s!=null).sort((a,b)=>a-b);if(!v.length||v.length<Math.max(Math.min(3,G.length),G.length/4))return out;out.push((v[(v.length-1)>>1]+v[v.length>>1])/2)}};
-  const A=med('me'),O=med('them'),cps=[10,20,30,40].filter(k=>A[k-1]!=null||O[k-1]!=null),cell=(a,k)=>`<td>${a[k-1]!=null?clock(a[k-1]):''}</td>`;
+  const G=gs.filter(g=>g.clocks&&g.clocks.me&&g.clocks.me.length&&g.base===BASE&&(g.inc||0)===INC),GAP=new Map(G.map(g=>[g,gapOf(g)]));
+  const fell=G.map(g=>GAP.get(g).findIndex(v=>v<=-120)).filter(i=>i>=0).map(i=>i+1).sort((a,b)=>a-b),ahead=G.filter(g=>GAP.get(g).some(v=>v>=120)).length;
+  const med=get=>{const out=[];for(let k=0;;k++){const v=G.map(g=>get(g)[k]).filter(s=>s!=null).sort((a,b)=>a-b);if(!v.length||v.length<Math.max(Math.min(3,G.length),G.length/4))return out;out.push((v[(v.length-1)>>1]+v[v.length>>1])/2)}};
+  const A=med(g=>g.clocks.me),O=med(g=>g.clocks.them),D=med(g=>GAP.get(g)),cps=[10,20,30,40].filter(k=>A[k-1]!=null||O[k-1]!=null);
+  const sgn=v=>v<0?'−'+clock(-v):v>0?'+'+clock(v):'0:00',gapTxt=v=>Math.abs(v)<1?'even':`${clock(Math.abs(v))} ${v<0?'behind':'ahead'}`,pairs=(a,s0)=>[...(s0!=null?[[0,s0]]:[]),...a.map((v,k)=>[k+1,v])];
+  const cell=(a,k,f=clock)=>`<td>${a[k-1]!=null?f(a[k-1]):''}</td>`,cv=st.cv||'gap';
+  const n=Math.max(A.length,O.length,...G.map(g=>g.clocks.me.length)),X=Math.max(30,Math.min(60,Math.ceil(n/10)*10)),all_=G.flatMap(g=>GAP.get(g));
+  const lo=Math.max(-300,Math.min(-180,Math.floor(Math.min(0,...all_)/60)*60)),hi=Math.min(300,Math.max(60,Math.ceil(Math.max(0,...all_)/60)*60)),step=hi-lo>480?120:60;
+  const chart=cv==='gap'?{X,lo,hi,ticks:Array.from({length:Math.floor((hi-lo)/step)+1},(_,j)=>Math.ceil(lo/step)*step+j*step).filter(v=>v<=hi),tick:v=>v===0?'0':(v>0?'+':'−')+Math.abs(v/60)+(v===hi?' min':''),
+      band:[lo,-120],bandText:'2:00 or more behind',thin:G.map(g=>pairs(GAP.get(g))),lines:[{a:pairs(D),c:'you'}],dots:G.flatMap(g=>g.moments.map(m=>[m.no,GAP.get(g)[m.no-1]])),
+      read:m=>D[m-1]!=null?`Move ${m} · typically ${gapTxt(D[m-1])}`:'',aria:"Your clock minus your opponent's at each move. The table below has the numbers."}
+    :{X,lo:0,hi:BASE,ticks:[0,1,2,3,4,5].map(j=>BASE*j/5),tick:v=>Math.round(v/60)+(v===BASE?' min':''),band:[0,LOW],
+      thin:G.map(g=>pairs(g.clocks.me,BASE)),lines:[{a:pairs(O,BASE),c:'opp',label:'Opponents'},{a:pairs(A,BASE),c:'you',label:'You'}],dots:G.flatMap(g=>g.moments.filter(m=>m.clk!=null).map(m=>[m.no,m.clk])),
+      read:m=>{const a=A[m-1],b=O[m-1];return a==null&&b==null?'':[`Move ${m}`,a!=null?clock(a)+' you':'',b!=null?clock(b)+' opponents':''].filter(Boolean).join(' · ')},aria:'Time left after each move. The table below has the numbers.'};
   const rateBars=rows=>{const r=rows.map(([t,f])=>{const x=mv.filter(f),L=x.filter(y=>y.m).map(y=>y.m);return{t,n:x.length,L,v:x.length?L.length/x.length:0}}).filter(r=>r.n),mx=Math.max(.001,...r.map(x=>x.v));
     return r.map(x=>{const b=x.L.length?'button':'div';return`<${b} class="hb"${x.L.length?` data-set="${keepSet(x.L)}"`:''}><span>${esc(x.t)}</span><div><i style="width:${x.v/mx*100}%"></i></div><span>${x.L.length?`1 in ${Math.round(x.n/x.L.length)} moves`:`none in ${x.n}`}</span></${b}>`}).join('')};
   const clockHTML=!mv.length?'':`<h2>Your clock</h2>`
-    +(G.length>1?`<p>You went under ${clock(LOW)} in ${pl(under('me'),'game')} of your last ${G.length}. Your opponents did in ${under('them')}.</p><p class="ro" id="ro">Tap the chart to read both clocks at any move.</p><div class="chart" id="clk"></div>`
-      +`<p class="lg"><span><i class="you"></i>You</span><span><i class="opp"></i>Opponents</span><span><i class="dot"></i>Key mistake</span></p><p class="key">The thick lines are the typical clock, the middle of your games at each move. Thin lines are single games. The shaded strip is ${clock(LOW)} or less.</p>`
-      +(cps.length?`<table class="ck"><tr><th></th>${cps.map((k,j)=>`<th>${j?'':'Move '}${k}</th>`).join('')}</tr><tr><th>You</th>${cps.map(k=>cell(A,k)).join('')}</tr><tr><th>Opponents</th>${cps.map(k=>cell(O,k)).join('')}</tr></table>`:''):'')
-    +`<h3>Key mistakes by time left</h3>${rateBars([[`More than ${clock(3*LOW)}`,x=>x.before>3*x.low],[`${clock(LOW)} to ${clock(3*LOW)}`,x=>x.before>x.low&&x.before<=3*x.low],[`${clock(LOW)} or less`,x=>x.before<=x.low]])}`
+    +(G.length>1?`<p>You fell 2:00 or more behind on the clock in ${pl(fell.length,'game')} of your last ${G.length}${fell.length?`, usually around move ${fell[(fell.length-1)>>1]}`:''}. Your opponents fell that far behind you in ${ahead}.</p>`
+      +`<div class="seg" role="group" aria-label="Chart"><button data-cv="gap" aria-pressed="${cv==='gap'}">Gap to opponent</button><button data-cv="left" aria-pressed="${cv==='left'}">Time left</button></div>`
+      +`<p class="ro" id="ro">Tap the chart to read any move.</p><div class="chart" id="clk"></div>`
+      +(cv==='gap'?`<p class="lg"><span><i class="you"></i>Typical gap</span><span><i class="dot"></i>Key mistake</span></p><p class="key">Your clock minus your opponent's when each move came up. Below zero, you had less time. The thick line is the middle of your games at each move, thin lines are single games.</p>`
+        :`<p class="lg"><span><i class="you"></i>You</span><span><i class="opp"></i>Opponents</span><span><i class="dot"></i>Key mistake</span></p><p class="key">The thick lines are the typical clock, the middle of your games at each move. Thin lines are single games. The shaded strip is ${clock(LOW)} or less.</p>`)
+      +(cps.length?`<table class="ck"><tr><th></th>${cps.map((k,j)=>`<th>${j?'':'Move '}${k}</th>`).join('')}</tr><tr><th>You</th>${cps.map(k=>cell(A,k)).join('')}</tr><tr><th>Opponents</th>${cps.map(k=>cell(O,k)).join('')}</tr><tr><th>Gap</th>${cps.map(k=>cell(D,k,sgn)).join('')}</tr></table>`:''):'')
+    +`<h3>Key mistakes by clock gap</h3>${rateBars([['1:00 or more ahead',x=>x.gap>=60],['Within 1:00',x=>x.gap>-60&&x.gap<60],['1:00 to 2:00 behind',x=>x.gap<=-60&&x.gap>-120],['2:00 or more behind',x=>x.gap<=-120]])}`
     +`<h3>Key mistakes by think time</h3>${rateBars([['Under 6 s',x=>x.spent<6],['6 to 14 s',x=>x.spent>=6&&x.spent<15],['15 s or more',x=>x.spent>=15]])}`
     +`<p class="key">Out of all your moves, how often one was a key mistake. Tap a row to train those mistakes.</p>`;
   $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`
@@ -432,8 +452,8 @@ function progress(){
     +`<h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
   <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
-  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go]');if(!b)return;if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
-  if($('clk'))drawClock($('clk'),G,A,O,LOW);
+  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv]');if(!b)return;if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('progress').scrollTop;progress();$('progress').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
+  if($('clk'))drawLines($('clk'),chart);
   $('bk').onclick=async()=>{
     const f=new File([backup()],`daily-chess-backup-${iso(new Date())}.json`,{type:'application/json'});
     try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}}catch(e){if(e.name!=='AbortError')$('msg').textContent='The backup could not be saved.'}
