@@ -17,9 +17,11 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 
 ## How it works
 
-Every 6 hours (about midnight, 6 AM, noon and 6 PM Pacific time), GitHub looks for new games on
+About every hour, GitHub looks for new games on
 Lichess and Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
 uploaded. Opponents' names are not stored.
+GitHub skips some of these checks when it is busy, so a game can take a few hours to show up. The
+"Run workflow" button on the Actions tab checks at once.
 
 A mistake counts when it drops the win chance by about 10 points or more in a game that is still
 open. Mistakes that belong together count once. Two mistakes belong together when there are fewer

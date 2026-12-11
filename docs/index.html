@@ -431,7 +431,7 @@ function progress(){
     +`<h2>Week by week</h2>${weeks.map(week).join('')}`
     +`<h2>Training</h2><p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your reasons and training are saved only on this device.</p>
-  <p class="note">New games are added every 6 hours, around midnight, 6 AM, noon and 6 PM Pacific time. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
+  <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
   $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go]');if(!b)return;if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
   if($('clk'))drawClock($('clk'),G,A,O,LOW);
   $('bk').onclick=async()=>{
