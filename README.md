@@ -23,7 +23,9 @@ About every hour, GitHub looks for new games on
 Lichess and Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
 uploaded. Opponents' names are not stored.
 GitHub skips some of these checks when it is busy, so a game can take a few hours to show up. The
-"Run workflow" button on the Actions tab checks at once.
+"Run workflow" button on the Actions tab checks at once, and so does the ↻ button next to the day on the Today tab.
+That button needs a GitHub key once: a fine-grained personal access token for daily-chess only, with Actions set to
+Read and write. The key stays in the phone's browser and is never in the repo or in a backup.
 
 A mistake counts when it drops the win chance by about 10 points or more in a game that is still
 open. Mistakes that belong together count once. Two mistakes belong together when there are fewer
