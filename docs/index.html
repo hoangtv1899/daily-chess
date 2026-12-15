@@ -163,6 +163,11 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .ck th,.ck td{text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);font-weight:500}
 .ck th:first-child{text-align:left;padding-left:0}
 .ck tr:first-child th{color:var(--soft)}
+.ck .ok{color:var(--green)}
+.ck .no{color:var(--red)}
+.ck .na{color:var(--soft)}
+.hl{border:0;background:none;padding:0;text-align:left;font-weight:600}
+.hl small{font-weight:400;color:var(--soft);margin-left:6px}
 @media(min-width:680px){
 .app{grid-template-rows:auto minmax(0,1fr);max-width:1180px;margin:0 auto}
 .tabs{order:-1;padding-top:env(safe-area-inset-top,0px);border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(3,max-content);padding-inline:8px}
@@ -466,19 +471,25 @@ function progress(){
       read:m=>{const a=A[m-1],b=O[m-1];return a==null&&b==null?'':[`Move ${m}`,a!=null?clock(a)+' you':'',b!=null?clock(b)+' opponents':''].filter(Boolean).join(' · ')},aria:'Time left after each move. The table below has the numbers.'};
   const rateBars=rows=>{const r=rows.map(([t,f])=>{const x=mv.filter(f),L=x.filter(y=>y.m).map(y=>y.m);return{t,n:x.length,L,v:x.length?L.length/x.length:0}}).filter(r=>r.n),mx=Math.max(.001,...r.map(x=>x.v));
     return r.map(x=>{const b=x.L.length?'button':'div';return`<${b} class="hb"${x.L.length?` data-set="${keepSet(x.L)}"`:''}><span>${esc(x.t)}</span><div><i style="width:${x.v/mx*100}%"></i></div><span>${x.L.length?`1 in ${Math.round(x.n/x.L.length)} moves`:`none in ${x.n}`}</span></${b}>`}).join('')};
-  const clockHTML=!mv.length?'':`<h2>Your clock</h2>`
-    +(G.length>1?`<p>You fell 2:00 or more behind on the clock in ${pl(fell.length,'game')} of your last ${G.length}${fell.length?`, usually around move ${fell[(fell.length-1)>>1]}`:''}. Your opponents fell that far behind you in ${ahead}.</p>`
+  const PACE=[[10,.85],[20,.65],[30,.5]],HG=gs.filter(g=>g.clocks&&g.clocks.me&&g.clocks.me.length).slice(-10).reverse();
+  const habit=g=>{const c=g.clocks.me;return{cp:PACE.map(([n,f])=>c[n-1]==null?null:c[n-1]-f*g.base),long:c.filter((s,k)=>(k?c[k-1]:g.base)-s+(g.inc||0)>=30).length}};
+  const H=HG.map(g=>({g,...habit(g)})),reached=H.filter(h=>h.cp[2]!=null),onPace=reached.filter(h=>h.cp[2]>=0).length,longAvg=H.length?H.reduce((t,h)=>t+h.long,0)/H.length:0;
+  const habitHTML=!H.length?'':`<h3>Clock habits</h3><p>On pace after move 30 in ${onPace} of your last ${pl(reached.length,'game')} that got there. ${longAvg.toFixed(1)} thinks of 30 seconds or more a game.</p>`
+    +`<table class="ck"><tr><th></th><th>Move 10</th><th>20</th><th>30</th><th>30 s+</th></tr>${H.map(h=>`<tr><th><button class="hl" data-day="${esc(h.g.day)}">${esc(fmt(h.g.day,{month:'short'}))}<small>${esc(h.g.res)}</small></button></th>${h.cp.map(v=>v==null?'<td class="na">–</td>':v>=0?'<td class="ok">✓</td>':`<td class="no">−${clock(-v)}</td>`).join('')}<td class="${h.long?'no':'ok'}">${h.long}</td></tr>`).join('')}</table>`
+    +`<p class="key">On pace means at least ${PACE.map(([n,f])=>`${clock(f*BASE)} after move ${n}`).join(', ').replace(/, ([^,]*)$/,' and $1')}. The last column counts thinks of 30 seconds or more. Tap a game to open it.</p>`;
+  const clockHTML=!mv.length?'':`<h2>Your clock</h2>`+habitHTML
+    +(G.length>1?`<h3>The gap to your opponent</h3><p>You fell 2:00 or more behind on the clock in ${pl(fell.length,'game')} of your last ${G.length}${fell.length?`, usually around move ${fell[(fell.length-1)>>1]}`:''}. Your opponents fell that far behind you in ${ahead}.</p>`
       +`<div class="seg" role="group" aria-label="Chart"><button data-cv="gap" aria-pressed="${cv==='gap'}">Gap to opponent</button><button data-cv="left" aria-pressed="${cv==='left'}">Time left</button></div>`
       +`<p class="ro" id="ro">Tap the chart to read any move.</p><div class="chart" id="clk"></div>`
       +(cv==='gap'?`<p class="lg"><span><i class="you"></i>Typical gap</span><span><i class="dot"></i>Key mistake</span></p><p class="key">Your clock minus your opponent's when each move came up. Below zero, you had less time. The thick line is the middle of your games at each move, thin lines are single games.</p>`
         :`<p class="lg"><span><i class="you"></i>You</span><span><i class="opp"></i>Opponents</span><span><i class="dot"></i>Key mistake</span></p><p class="key">The thick lines are the typical clock, the middle of your games at each move. Thin lines are single games. The shaded strip is ${clock(LOW)} or less.</p>`)
-      +(cps.length?`<table class="ck"><tr><th></th>${cps.map((k,j)=>`<th>${j?'':'Move '}${k}</th>`).join('')}</tr><tr><th>You</th>${cps.map(k=>cell(A,k)).join('')}</tr><tr><th>Opponents</th>${cps.map(k=>cell(O,k)).join('')}</tr><tr><th>Gap</th>${cps.map(k=>cell(D,k,sgn)).join('')}</tr></table>`:''):'')
+      +(cps.length?`<table class="ck"><tr><th></th>${cps.map((k,j)=>`<th>${j?'':'Move '}${k}</th>`).join('')}</tr><tr><th>You</th>${cps.map(k=>cell(A,k)).join('')}</tr><tr><th>Opponents</th>${cps.map(k=>cell(O,k)).join('')}</tr><tr><th>Gap</th>${cps.map(k=>cell(D,k,sgn)).join('')}</tr><tr><th>Target</th>${cps.map(k=>{const p=PACE.find(x=>x[0]===k);return`<td>${p?clock(p[1]*BASE):''}</td>`}).join('')}</tr></table>`:''):'')
     +`<h3>Key mistakes by clock gap</h3>${rateBars([['1:00 or more ahead',x=>x.gap>=60],['Within 1:00',x=>x.gap>-60&&x.gap<60],['1:00 to 2:00 behind',x=>x.gap<=-60&&x.gap>-120],['2:00 or more behind',x=>x.gap<=-120]])}`
     +`<h3>Key mistakes by think time</h3>${rateBars([['Under 6 s',x=>x.spent<6],['6 to 14 s',x=>x.spent>=6&&x.spent<15],['15 s or more',x=>x.spent>=15]])}`
     +`<p class="key">Out of all your moves, how often one was a key mistake. Tap a row to train those mistakes.</p>`;
-  $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`
-      +(leaks.length>1?`<h2>Other leaks</h2>${bars(leaks.slice(1).map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:''):ms.length?'':'<h1>No mistakes yet</h1>')
+  $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`:ms.length?'':'<h1>No mistakes yet</h1>')
     +clockHTML
+    +(top&&leaks.length>1?`<h2>Other leaks</h2>${bars(leaks.slice(1).map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:'')
     +(tacs.length?`<h2>Tactics you miss</h2>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'')
     +`<h2>Wins that slipped away</h2>`+(slip.length?`<p class="key" style="margin:0 0 6px">${slip.length} of your last ${pl(gs.length,'game')}, where you were winning and did not win. Tap one to see it.</p>${slip.slice(0,6).map(g=>{const m=g.moments.find(x=>x.before>=85);return`<button class="gl" data-go="${esc(m.id)}"><span>${esc(fmt(g.day))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}</span><small>${esc(label(m,m.san))}, winning → ${STATE(m.after)}</small></button>`}).join('')}<button class="btn" data-set="${keepSet(sm)}" style="margin-top:6px">Train these ${sm.length}</button>`:`<p>None in your last ${pl(gs.length,'game')}.</p>`)
     +`<h2>Week by week</h2>${weeks.map(week).join('')}`
@@ -490,7 +501,7 @@ function progress(){
   <div class="kb"><input type="password" id="key" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key"><button class="btn" id="keysave">Save</button></div>`}
   <p class="key" id="keymsg" role="status">The key stays on this phone and is never in your backup.</p>
   <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
-  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv]');if(!b)return;if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('progress').scrollTop;progress();$('progress').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
+  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day]');if(!b)return;if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('progress').scrollTop;progress();$('progress').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
   if($('clk'))drawLines($('clk'),chart);
   const km=t=>$('keymsg').textContent=t;
   if($('keysave'))$('keysave').onclick=async()=>{const k=$('key').value.trim();if(!k)return km('Paste the key first.');setKey(k);km('Checking the key…');
