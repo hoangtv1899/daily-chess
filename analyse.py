@@ -431,6 +431,38 @@ def clocks(game, white):
     return out
 
 
+_BOOK = {}
+
+
+def opening_of(game):
+    """[eco, name] of the last named position in the first 30 half-moves, from the Lichess opening list (CC0)."""
+    if not _BOOK:
+        with open(os.path.join(HERE, 'openings.tsv'), encoding='utf-8') as f:
+            for line in f.read().splitlines()[1:]:
+                eco, name, pgn = line.split('\t')
+                b = chess.Board()
+                for tok in pgn.split():
+                    if not tok.endswith('.'):
+                        b.push_san(tok)
+                _BOOK[b.epd()] = [eco, name]
+    b, found = game.board(), None
+    for node in list(game.mainline())[:30]:
+        b.push(node.move)
+        found = _BOOK.get(b.epd(), found)
+    return found
+
+
+def after_ten(eng, game, me):
+    """Your win chance once both sides have played 10 moves, or None for a shorter game."""
+    nodes = list(game.mainline())
+    if len(nodes) < 20:
+        return None
+    b = game.board()
+    for node in nodes[:20]:
+        b.push(node.move)
+    return round(50.0 if b.is_game_over() else win_chance(eng.analyse(b, chess.engine.Limit(depth=DEPTH))['score'], me))
+
+
 def analyse_game(eng, item, cfg, zone):
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     h, names = game.headers, {cfg['lichess'].lower(), cfg['chesscom'].lower()}
@@ -456,12 +488,13 @@ def analyse_game(eng, item, cfg, zone):
             'onTime': bool(re.search(r'time forfeit|won on time', h.get('Termination', ''), re.I)) and res != 'Draw',
             'color': 'white' if white else 'black', 'elo': h.get('BlackElo' if white else 'WhiteElo', '?'),
             'me': h.get('WhiteElo' if white else 'BlackElo', '?'), 'clocks': clocks(game, white),
+            'opening': opening_of(game), 'w10': round(rows[19]['after']) if len(rows) >= 20 else None,
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
             'moments': sorted(found, key=lambda m: m['ply'])}
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -483,6 +516,10 @@ def upgrade(eng, item, g):
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
     g['me'] = game.headers.get('WhiteElo' if g['color'] == 'white' else 'BlackElo', '?')
+    if 'opening' not in g:
+        g['opening'] = opening_of(game)
+    if 'w10' not in g:
+        g['w10'] = after_ten(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK)
     if 'clocks' not in g:
         g['clocks'] = clocks(game, g['color'] == 'white')
     g['v'] = VERSION

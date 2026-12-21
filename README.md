@@ -16,7 +16,10 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   Then comes your clock. Clock habits checks your last 10 games against a pace of 8:30 after move 10, 6:30 after move 20
   and 5:00 after move 30, and counts thinks of 30 seconds or more. Below that, your clock section shows how far behind or ahead of your opponent's clock you are at each move, the time
   left on both clocks, and how often a move was a key mistake by clock gap and by think time. After that come the tactics you miss, wins that slipped away and each week's results and rating. Tap any
-  row to train those moves. A point is a win, worked out from your chances before and after each mistake.
+  row to train those moves.
+- **Openings:** the day menu on the Today tab also lists your openings as White and as Black, grouped by line (for
+  example French, Exchange), so you can step through the mistakes of one opening. Progress has a Your openings table
+  with games, score and your average chance after move 10. A point is a win, worked out from your chances before and after each mistake.
 
 ## How it works
 
@@ -55,8 +58,9 @@ hanging piece, promotion, back-rank mate and mating attack. The rest count as ot
 | `settings.json` | usernames, first day, time zone and number of mistakes per game |
 | `download.py` | finds new games |
 | `analyse.py` | finds and explains the mistakes |
+| `openings.tsv` | opening names, from the Lichess opening list (CC0) |
 | `docs/` | the page itself |
 
 ## Credits
 
-Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0. Analysis by Stockfish, with python-chess.
+Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0. Opening names from the Lichess opening list (lichess-org/chess-openings, CC0). Analysis by Stockfish, with python-chess.

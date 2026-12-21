@@ -42,7 +42,7 @@ a{color:var(--cobalt)}
 .date{font-size:21px;border:0;background:none;padding:6px 0;max-width:100%}
 select.date{appearance:none;-webkit-appearance:none;padding-right:24px;background:linear-gradient(45deg,transparent 50%,var(--ink) 50%) right 9px top 55%/6px 6px no-repeat,linear-gradient(-45deg,transparent 50%,var(--ink) 50%) right 3px top 55%/6px 6px no-repeat}
 select.date option{background:var(--bg);color:var(--ink);font-size:16px}
-.step{display:flex;align-items:center;font-weight:500;white-space:nowrap}
+.step{display:flex;flex:none;align-items:center;font-weight:500;white-space:nowrap}
 .step button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
 .step button:last-child{margin-right:-12px}
 .step button:disabled{opacity:.28;cursor:default}
@@ -168,6 +168,11 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .ck .na{color:var(--soft)}
 .hl{border:0;background:none;padding:0;text-align:left;font-weight:600}
 .hl small{font-weight:400;color:var(--soft);margin-left:6px}
+.op{margin-bottom:14px}
+.op .fam th,.op .fam td{padding-top:12px;font-weight:600;border-bottom:0}
+.op .vr{padding-left:12px}
+.op .vr .hl{font-weight:500;color:var(--cobalt)}
+.op td{white-space:nowrap}
 @media(min-width:680px){
 .app{grid-template-rows:auto minmax(0,1fr);max-width:1180px;margin:0 auto}
 .tabs{order:-1;padding-top:env(safe-area-inset-top,0px);border-top:0;border-bottom:1px solid var(--line);grid-template-columns:repeat(3,max-content);padding-inline:8px}
@@ -183,7 +188,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .rs{flex-wrap:wrap;overflow:visible;margin:0;padding:0}
 .rs::after{display:none}
 }
-@media(max-width:679px){#p2{min-height:268px}}
+@media(max-width:679px){#p2{min-height:268px}select.date.opsel{font-size:17px}}
 @media(max-height:640px) and (max-width:679px){.chance{display:none}}
 .ub{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;margin-right:auto;color:var(--soft)}
 .ub.spin svg{animation:spin 1s linear infinite}
@@ -202,7 +207,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 <main style="min-height:0">
   <section class="view" id="today">
     <div class="top gut">
-      <div class="row"><select class="date" id="day" aria-label="Day"></select><button class="ub" id="upd" aria-label="Look for new games now"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M15.5 2.5v3.6h-3.6"/></svg></button>
+      <div class="row"><select class="date" id="day" aria-label="Day or opening"></select><button class="ub" id="upd" aria-label="Look for new games now"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M15.5 2.5v3.6h-3.6"/></svg></button>
         <div class="step"><button id="prev" aria-label="Previous moment"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><span id="count"></span><button id="next" aria-label="Next moment"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div></div>
       <div class="gm"><span id="game"></span><a id="link" target="_blank" rel="noopener" hidden></a></div>
     </div>
@@ -251,7 +256,13 @@ const css=document.createElement('style');
 css.textContent=Object.entries(PIECES).map(([k,v])=>`.pc.${k}{background-image:url("data:image/svg+xml,${encodeURIComponent(v)}")}`).join('');
 document.head.append(css);
 
-const list=()=>onDay(st.day);
+const OPN=g=>{const n=(g.opening||[])[1];if(!n)return null;let [fam,rest='']=n.split(': '),v=rest.split(', ')[0];if(/London System/.test(n)){fam='London System';v=/Accelerated/.test(n)?'Accelerated':''}return{fam,v}};
+const opKey=g=>{const o=OPN(g);return o?`op:${g.color}|${o.fam}|${o.v}`:null},isOp=k=>/^op:/.test(k||'');
+const famShort=f=>f.replace(/ (Defense|Opening|Game)$/,''),varName=v=>v?v.replace(/ Variation$/,''):'Other lines';
+const opLabel=k=>{const [,f,v]=k.slice(3).split('|');return`${famShort(f)}, ${varName(v)}`};
+const gamesFor=k=>isOp(k)?DATA.filter(g=>opKey(g)===k):DATA.filter(g=>g.day===k);
+const sel=k=>isOp(k)?gamesFor(k).slice().reverse().flatMap(g=>g.moments):onDay(k);   // an opening: newest game first
+const list=()=>sel(st.day);
 const label=(m,san)=>m.no+(m.g.color==='white'?'. ':'... ')+san;
 const secs=s=>s==null?'':(s<10?Math.round(s*10)/10:Math.round(s))+' s';
 const gameText=g=>`${g.res}${g.onTime?' on time':''} as ${g.color==='white'?'White':'Black'} vs ${g.elo}`;
@@ -334,12 +345,12 @@ function today(slide){
   const L=list(),done=st.i>=L.length,m=L.length?L[Math.min(st.i,L.length-1)]:null,W=!m||m.g.color==='white';
   $('count').textContent=done?'Done':`${st.i+1} of ${L.length}`;
   $('prev').disabled=st.i===0;$('next').disabled=done;
-  $('game').textContent=m?gameText(m.g):'';$('link').hidden=!m||!m.g.link;
+  $('game').textContent=m?(isOp(st.day)?fmt(m.g.day,{month:'short'})+', ':'')+gameText(m.g):'';$('link').hidden=!m||!m.g.link;
   if(m&&m.g.link){$('link').href=m.g.link;$('link').textContent='Open on '+m.g.site}
   if(done){
-    const gs=DATA.filter(g=>g.day===st.day),clean=gs.filter(g=>!g.moments.length),bad=Object.entries(PROBLEMS);
+    const gs=gamesFor(st.day),clean=gs.filter(g=>!g.moments.length),bad=Object.entries(PROBLEMS);
     draw($('b1'),{p:m?m.fen.split(' ')[0]:START,white:W});
-    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc(gameText(g)+(g.site?' on '+g.site:''))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([x,d])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
+    $('p1').innerHTML=`<h2 style="font-size:24px">${L.length?`All ${L.length} moments reviewed`:isOp(st.day)?'No big mistakes in these games':'No big mistakes this day'}</h2>${clean.length?`<div class="clean">${clean.map(g=>`<p>${esc((isOp(st.day)?fmt(g.day,{month:'short'})+', ':'')+gameText(g)+(g.site?' on '+g.site:''))}. ${g.res==='Loss'&&!g.onTime?'It slipped away in small steps.':'No big mistake.'}</p>`).join('')}</div>`:''}${bad.map(([x,d])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(d))}.</p>`).join('')}${queue().length?'<button class="btn pri" id="goTrain">Train these moves</button>':''}`;
     $('p1').onclick=e=>{if(e.target.id==='goTrain')open('train')};
     return;
   }
@@ -350,7 +361,7 @@ function today(slide){
   $('p1').onclick=e=>{const b=e.target.closest('button');if(b)tap(b,m,v,today)};
 }
 function move(d){const L=list();if(d>0&&L[st.i])mark(L[st.i]);st.i=Math.max(0,Math.min(L.length,st.i+d));st.v={line:null,k:0};names();today()}
-function pick(d){const j=onDay(d).findIndex(m=>!st.seen[m.id]);Object.assign(st,{day:d,i:Math.max(0,j),v:{line:null,k:0}})}
+function pick(d){const j=sel(d).findIndex(m=>!st.seen[m.id]);Object.assign(st,{day:d,i:Math.max(0,j),v:{line:null,k:0}})}
 
 // ---- training: find the move first, then see why. A move returns after 4 hours, 1 day, 3 days
 // and so on. A miss starts it again. Moves that are due come first, then new ones, newest day first.
@@ -412,6 +423,16 @@ function train(o={}){
 
 // ---- progress: the costliest leak first, then tactics, slipped wins, weeks, clock and your own answers.
 // Every row trains its moves when tapped. Points are win chance lost, where 1 point is a win.
+function openingsHTML(){
+  const o=openings(),score=L=>{const p=L.reduce((t,g)=>t+(g.res==='Win'?1:g.res==='Draw'?.5:0),0);return`${Math.floor(p)||(p%1?'':0)}${p%1?'½':''}/${L.length}`};
+  const ten=L=>{const w=L.map(g=>g.w10).filter(x=>x!=null);if(!w.length)return'<td class="na">–</td>';const a=Math.round(w.reduce((t,x)=>t+x,0)/w.length);return`<td class="${a>=55?'ok':a<=45?'no':''}">${a}%</td>`};
+  const side=c=>{const K=opOrder(o,c);if(!K.length)return'';let h=`<tr><th>As ${c==='white'?'White':'Black'}</th><th>Games</th><th>Score</th><th>After 10</th></tr>`,last='';
+    for(const k of K){const f=k.split('|')[1];if(f!==last){const F=K.filter(x=>x.split('|')[1]===f).flatMap(x=>o[x]);h+=`<tr class="fam"><th>${esc(f)}</th><td>${F.length}</td><td>${score(F)}</td>${ten(F)}</tr>`;last=f}
+      h+=`<tr><th class="vr"><button class="hl" data-op="${esc(k)}">${esc(varName(k.split('|')[2]))}</button></th><td>${o[k].length}</td><td>${score(o[k])}</td>${ten(o[k])}</tr>`}
+    return`<table class="ck op">${h}</table>`};
+  const body=side('white')+side('black');
+  return body?`<h2>Your openings</h2>${body}<p class="key">After 10 is your average chance of winning once both sides have played 10 moves, where 50% is equal. Tap a line to go through its mistakes in the Today tab.</p>`:'';
+}
 function drill(L){Object.assign(st,{practice:true,q:shuffle(ids(L)),t:0,phase:'',tab:'train'});go()}
 // a small line chart: thin lines for single games, thick ones for the typical game, red dots for key mistakes. Tap to read a move
 function drawLines(el,o){
@@ -490,6 +511,7 @@ function progress(){
   $('progress').innerHTML=(top?`<div class="leak"><p class="lab">Your biggest leak</p><h1>${esc(top.t)}</h1><p>${pl(top.L.length,'time')} in your last ${pl(gs.length,'game')}. It cost you about ${p1(pts(top.L))} points.</p><p>${esc(TIPS[top.k]||'')}</p><button class="btn pri" data-set="${keepSet(top.L)}">Train these ${top.L.length}</button></div>`:ms.length?'':'<h1>No mistakes yet</h1>')
     +clockHTML
     +(top&&leaks.length>1?`<h2>Other leaks</h2>${bars(leaks.slice(1).map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:'')
+    +openingsHTML()
     +(tacs.length?`<h2>Tactics you miss</h2>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'')
     +`<h2>Wins that slipped away</h2>`+(slip.length?`<p class="key" style="margin:0 0 6px">${slip.length} of your last ${pl(gs.length,'game')}, where you were winning and did not win. Tap one to see it.</p>${slip.slice(0,6).map(g=>{const m=g.moments.find(x=>x.before>=85);return`<button class="gl" data-go="${esc(m.id)}"><span>${esc(fmt(g.day))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}</span><small>${esc(label(m,m.san))}, winning → ${STATE(m.after)}</small></button>`}).join('')}<button class="btn" data-set="${keepSet(sm)}" style="margin-top:6px">Train these ${sm.length}</button>`:`<p>None in your last ${pl(gs.length,'game')}.</p>`)
     +`<h2>Week by week</h2>${weeks.map(week).join('')}`
@@ -501,7 +523,7 @@ function progress(){
   <div class="kb"><input type="password" id="key" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key"><button class="btn" id="keysave">Save</button></div>`}
   <p class="key" id="keymsg" role="status">The key stays on this phone and is never in your backup.</p>
   <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`;
-  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day]');if(!b)return;if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('progress').scrollTop;progress();$('progress').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
+  $('progress').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day],[data-op]');if(!b)return;if(b.dataset.op){pick(b.dataset.op);st.i=0;open('today')}else if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('progress').scrollTop;progress();$('progress').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else drill(sets[+b.dataset.set])};
   if($('clk'))drawLines($('clk'),chart);
   const km=t=>$('keymsg').textContent=t;
   if($('keysave'))$('keysave').onclick=async()=>{const k=$('key').value.trim();if(!k)return km('Paste the key first.');setKey(k);km('Checking the key…');
@@ -524,7 +546,13 @@ function restore(t){
   save();badge();
 }
 
-function names(){const s=innerWidth<440;$('day').innerHTML=days.map(d=>{const n=unseen(onDay(d)).length;return`<option value="${esc(d)}">${esc(dayName(d,s))}${n&&d!==st.day?` (${n} new)`:''}</option>`}).join('');$('day').value=st.day}
+function openings(){const o={};for(const g of DATA){const k=opKey(g);if(k)(o[k]=o[k]||[]).push(g)}return o}
+function opOrder(o,c){const fam={};for(const k in o)if(k.startsWith('op:'+c+'|')){const f=k.split('|')[1];fam[f]=(fam[f]||0)+o[k].length}
+  return Object.keys(o).filter(k=>k.startsWith('op:'+c+'|')).sort((a,b)=>{const fa=a.split('|')[1],fb=b.split('|')[1];return fam[fb]-fam[fa]||fa.localeCompare(fb)||o[b].length-o[a].length||a.localeCompare(b)})}
+function names(){const s=innerWidth<440,o=openings();
+  $('day').innerHTML=`<optgroup label="Days">${days.map(d=>{const n=unseen(onDay(d)).length;return`<option value="${esc(d)}">${esc(dayName(d,s))}${n&&d!==st.day?` (${n} new)`:''}</option>`}).join('')}</optgroup>`
+    +['white','black'].map(c=>{const K=opOrder(o,c);return K.length?`<optgroup label="Openings as ${c==='white'?'White':'Black'}">${K.map(k=>`<option value="${esc(k)}">${esc(opLabel(k))}${s?'':` (${o[k].length})`}</option>`).join('')}</optgroup>`:''}).join('');
+  $('day').value=st.day;$('day').classList.toggle('opsel',isOp(st.day))}
 function go(){
   for(const t of ['today','train','progress']){$(t).hidden=t!==st.tab;const b=document.querySelector(`[data-tab=${t}]`);if(t===st.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
   names();badge();({today,train,progress})[st.tab]();
@@ -535,7 +563,7 @@ function use(d){
   const first=!stamp;stamp=key;DATA=d.games;PROBLEMS=d.problems||{};all=[];byId={};
   for(const g of DATA)for(const m of g.moments){m.g=g;all.push(m);byId[m.id]=m}
   days=[...new Set(DATA.map(g=>g.day))].sort().reverse();
-  if(first||!days.includes(st.day))pick(days.find(x=>unseen(onDay(x)).length)||days[0]);
+  if(first||!(isOp(st.day)?DATA.some(g=>opKey(g)===st.day):days.includes(st.day)))pick(days.find(x=>unseen(onDay(x)).length)||days[0]);
   if(first)enter();
   return true;
 }
