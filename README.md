@@ -2,24 +2,22 @@
 
 A phone page for going over the day's chess mistakes, at <https://hoangtv1899.github.io/daily-chess/>.
 
-- **Train** opens first. It shows each mistake without the answer, and explains it after you find the
-  better move. If that is the best move and only one good move follows, it asks for up to 2 more. Moves come
-  back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months, in shuffled order.
-- **Today** goes over the games of a day, with up to three key mistakes per game. For a tactic, a CLAMP strip
-  (Checks, Loose pieces, Alignments, Mobility, Passed pawns) lights up the checks that would have caught it, with what
-  was there. Tap a letter to see its question.
-- Under each mistake you can tap what went wrong, for example missed their threat, calculated wrong or
-  wrong plan. Swipe the row for more, and tap as many as fit.
-- Stockfish picks from the same list for each mistake. Its picks are shown as labels, together with where the
-  game stood (for example winning to equal), how long you thought and the time left. They also come first in your row.
-- **Progress** starts with your biggest leak, the label that cost you the most points lately, and a habit to fix it.
-  Then comes your clock. Clock habits checks your last 10 games against a pace of 8:30 after move 10, 6:30 after move 20
-  and 5:00 after move 30, and counts thinks of 30 seconds or more. Below that, your clock section shows how far behind or ahead of your opponent's clock you are at each move, the time
-  left on both clocks, and how often a move was a key mistake by clock gap and by think time. After that come the tactics you miss, wins that slipped away and each week's results and rating. Tap any
-  row to train those moves.
-- **Openings:** the day menu on the Today tab also lists your openings as White and as Black, grouped by line (for
-  example French, Exchange), so you can step through the mistakes of one opening. Progress has a Your openings table
-  with games, score and your average chance after move 10. A point is a win, worked out from your chances before and after each mistake.
+- **Home** shows the newest day's games. "Solve today's mistakes" asks for the better move before it explains
+  anything, and "Go over the day" then goes through each mistake with its labels and CLAMP (Checks, Loose pieces,
+  Alignments, Mobility, Passed pawns). Older days, and every opening, are in the menu at the top of that review.
+- **Train** has six drills, all made from your own games.
+
+  | Drill | What it asks |
+  |---|---|
+  | Retry mistakes | find the better move. It comes back after 4 hours, 1 day, 3 days, 1 week, 2 weeks, 1 month and 3 months |
+  | Opening fixes | the same, for mistakes in the first 10 moves |
+  | Safe or blunder? | one of your moves, and you say whether it loses something |
+  | Any position | find a good move, whether or not there is a tactic |
+  | Think or move? | say whether the position deserves a long think |
+  | Spot the mistake | five of your moves in a row, and one went wrong |
+
+- **Stats** opens with a radar of five areas. The solid shape is your last 30 games, the dashed one the 30 before,
+  and the ring is your opponents. "By week" compares one week with the week before instead. Each area has a card with the numbers behind it, next to Rating and Settings.
 
 ## How it works
 
@@ -27,9 +25,12 @@ About every hour, GitHub looks for new games on
 Lichess and Chess.com, finds the mistakes with Stockfish and updates the page. Reasons and training progress stay on the phone and are never
 uploaded. Opponents' names are not stored.
 GitHub skips some of these checks when it is busy, so a game can take a few hours to show up. The
-"Run workflow" button on the Actions tab checks at once, and so does the ↻ button next to the day on the Today tab.
+"Run workflow" button on the Actions tab checks at once, and so does the ↻ button on Home.
 That button needs a GitHub key once: a fine-grained personal access token for daily-chess only, with Actions set to
 Read and write. The key stays in the phone's browser and is never in the repo or in a backup.
+
+A radar score is your share of two numbers, yours and your opponents', so 50 means level. A winning position is one
+with an 85% win chance or more, and a lost one 15% or less.
 
 A mistake counts when it drops the win chance by about 10 points or more in a game that is still
 open. Mistakes that belong together count once. Two mistakes belong together when there are fewer

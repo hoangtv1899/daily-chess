@@ -21,6 +21,7 @@ VALUE = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
 NAME = {1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen'}
 COUNT = {1: 'a', 2: 'two', 3: 'three', 4: 'four'}
 EXTRA = 2          # at most this many more moves after the first one
+RECENT = 80        # drill positions are kept for this many of the newest games
 
 
 def win_chance(score, me):
@@ -420,6 +421,56 @@ def moment(eng, row):
     return m
 
 
+def summary(rows):
+    """[your highest win chance, your lowest, your 10+ point mistakes, your opponent's], for the Stats tab."""
+    w = [rows[0]['before']] + [r['after'] for r in rows]
+    big = lambda mine: sum(r['mine'] == mine and (r['before'] - r['after']) * (1 if mine else -1) >= MIN_DROP for r in rows)
+    return [round(max(w)), round(min(w)), big(True), big(False)]
+
+
+def calm(eng, rows, gid):
+    """Up to 2 positions where you played a fine move and several others were fine too, for the drills."""
+    ok = [r for r in rows if r['mine'] and 9 <= r['board'].fullmove_number <= 34 and 25 <= r['before'] <= 80 and r['before'] - r['after'] <= 2
+          and not r['board'].is_check() and r['board'].legal_moves.count() >= 18]
+    out = []
+    for r in ok[len(ok) // 6::max(1, len(ok) // 4)][:4]:                    # spread over the game
+        b, me = r['board'], r['board'].turn
+        after = b.copy()
+        after.push(r['move'])
+        if sum(after.is_capture(x) for x in after.legal_moves) < 2:       # nothing to check, so nothing to learn
+            continue
+        infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=13), multipv=b.legal_moves.count()) if i.get('pv')]
+        top = win_chance(infos[0]['score'], me)
+        good = [(i['pv'][0], win_chance(i['score'], me)) for i in infos if top - win_chance(i['score'], me) <= 4]
+        mine = next((w for x, w in good if x == r['move']), None)
+        if mine is None or len(good) < 3:
+            continue
+        out.append({'id': f"{gid}-q{r['ply']}", 'fen': b.fen(), 'no': b.fullmove_number, 'uci': r['move'].uci(), 'san': b.san(r['move']),
+                    'prev': b.peek().uci() if b.move_stack else None, 'spent': r['spent'], 'before': round(top), 'after': round(mine),
+                    'good': [x.uci() for x, _ in good], 'names': [b.san(x) for x, _ in good[:4]], 'legal': [x.uci() for x in b.legal_moves]})
+        if len(out) == 2:
+            break
+    return out
+
+
+def spot(rows, moments):
+    """Five of your moves in a row with exactly one mistake among them, or None."""
+    mine = [r for r in rows if r['mine']]
+    for m in sorted(moments, key=lambda m: m['after'] - m['before']):
+        at = next((i for i, r in enumerate(mine) if r['ply'] == m['ply']), None)
+        if at is None:
+            continue
+        five = lambda k: mine[at - k:at - k + 5] if at >= k else []
+        fits = [k for k in range(5) if len(five(k)) == 5 and five(k)[0]['board'].fullmove_number >= 5
+                and all(r['before'] - r['after'] <= 5 for i, r in enumerate(five(k)) if i != k)]
+        if fits:
+            k = fits[m['ply'] // 2 % len(fits)]                            # so that its place can't be guessed
+            a, z = rows.index(five(k)[0]), rows.index(five(k)[4])
+            return {'fen': five(k)[0]['board'].fen(), 'no': five(k)[0]['board'].fullmove_number, 'bad': k, 'm': m['id'],
+                    'line': [[r['board'].san(r['move']), r['move'].uci()] for r in rows[a:z + 1]]}
+    return None
+
+
 def clocks(game, white):
     """Seconds left after each move, yours and your opponent's, or {} when the game has no clock."""
     out = {'me': [], 'them': []}
@@ -481,6 +532,7 @@ def analyse_game(eng, item, cfg, zone):
     found = sorted(found, key=lambda m: m['after'] - m['before'])[:cfg['moments_per_game']]
     for m in found:
         m['id'] = f"{item['id']}-{m['ply']}"
+    found.sort(key=lambda m: m['ply'])
     link = h.get('Link') or h.get('Site', '')
     local = start.astimezone(zone)
     res = 'Draw' if h['Result'] == '1/2-1/2' else 'Win' if (h['Result'] == '1-0') == white else 'Loss'
@@ -490,11 +542,11 @@ def analyse_game(eng, item, cfg, zone):
             'me': h.get('WhiteElo' if white else 'BlackElo', '?'), 'clocks': clocks(game, white),
             'opening': opening_of(game), 'w10': round(rows[19]['after']) if len(rows) >= 20 else None,
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
-            'moments': sorted(found, key=lambda m: m['ply'])}
+            'sum': summary(rows), 'calm': calm(eng, rows, item['id']), 'spot': spot(rows, found), 'moments': found}
 
 
 def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening, the summary and drill positions) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -522,7 +574,17 @@ def upgrade(eng, item, g):
         g['w10'] = after_ten(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK)
     if 'clocks' not in g:
         g['clocks'] = clocks(game, g['color'] == 'white')
+    if 'sum' not in g:
+        rows = play_through(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK, g['base'], g['inc'])
+        g['sum'], g['calm'], g['spot'] = summary(rows), calm(eng, rows, g['id']), spot(rows, g['moments'])
     g['v'] = VERSION
+
+
+def trim(data):
+    """Drop the drill positions of older games, so that the page stays quick to load."""
+    for g in sorted(data['games'], key=lambda g: g['at'])[:-RECENT]:
+        g.pop('calm', None)
+        g.pop('spot', None)
 
 
 def main():
@@ -549,6 +611,8 @@ def main():
             data['games'].append(g)
             save_data(data)                                # keep what is done if the job stops early
             print(f"{n}/{len(new)} {g['day']} {g['res']} {[m['san'] for m in g['moments']]}", flush=True)
+        trim(data)
+        save_data(data)
     finally:
         eng.quit()
 
