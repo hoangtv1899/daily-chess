@@ -4,8 +4,11 @@ import io
 import json
 import math
 import os
+import random
 import re
 import shutil
+import time
+import zlib
 from zoneinfo import ZoneInfo
 
 import chess
@@ -22,6 +25,12 @@ NAME = {1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen'}
 COUNT = {1: 'a', 2: 'two', 3: 'three', 4: 'four'}
 EXTRA = 2          # at most this many more moves after the first one
 RECENT = 80        # drill positions are kept for this many of the newest games
+LONGEST = 20       # no search takes more seconds than this. At a fixed depth one can run away, mostly in endgames
+BUDGET = 40 * 60   # stop bringing older games up to date after this many seconds; the next run goes on
+
+
+def upto(depth):
+    return chess.engine.Limit(depth=depth, time=LONGEST)
 
 
 def win_chance(score, me):
@@ -36,12 +45,12 @@ def play_through(eng, game, me, base, inc):
     """One row per half-move, with my win chance before and after it."""
     def look(b):
         if b.is_game_over():
-            return (50.0 if not b.is_checkmate() else 0.0 if b.turn == me else 100.0), None
-        info = eng.analyse(b, chess.engine.Limit(depth=DEPTH))
-        return win_chance(info['score'], me), info['pv'][0]
+            return (50.0 if not b.is_checkmate() else 0.0 if b.turn == me else 100.0), []
+        info = eng.analyse(b, upto(DEPTH))
+        return win_chance(info['score'], me), info['pv']
 
     board, clock, rows = game.board(), {True: base, False: base}, []
-    before, best = look(board)
+    before, line = look(board)
     for node in game.mainline():
         prior, mover = board.copy(), board.turn
         board.push(node.move)
@@ -51,8 +60,8 @@ def play_through(eng, game, me, base, inc):
             spent = max(0, round(clock[mover] - left + inc, 1))
             clock[mover] = left
         rows.append({'board': prior, 'move': node.move, 'mine': mover == me, 'before': before, 'after': after,
-                     'best': best, 'spent': spent, 'clk': left, 'ply': node.ply()})
-        before, best = after, reply
+                     'best': line[0] if line else None, 'line': reply, 'spent': spent, 'clk': left, 'ply': node.ply()})
+        before, line = after, reply
     return rows
 
 
@@ -155,7 +164,7 @@ def explain(b, mv, pv, ref, best_score, after_score, before, after):
         out.append(f'{bs} {gain_text}.')
     if not out:
         a, c = state(before), state(after)
-        out.append(f'{us} turns {a} position into {c} one.' if a != c else f'{us} gives away some of your chances.')
+        out.append(f'{us} turns {a} position into {c} one.' if a != c and c != 'a better' else f'{us} gives away some of your chances.')
         if rs:
             out.append(f'The best reply is {rs}{threat(b2, ref[0])}.')
     return ' '.join(out)
@@ -181,7 +190,7 @@ def was_threat(eng, b, reply):
     x = b.copy(stack=False)
     x.push(chess.Move.null())
     x = chess.Board(x.fen())
-    info = eng.analyse(x, chess.engine.Limit(depth=DEPTH))
+    info = eng.analyse(x, upto(DEPTH))
     pv, mate = info.get('pv') or [], info['score'].pov(x.turn).mate()
     real = bool(pv) and (material(x, pv, x.turn)[0] >= 1 or (mate or 0) > 0)
     return real and (pv[0] == reply or pv[0].to_square == reply.to_square)
@@ -202,7 +211,7 @@ def tags_of(eng, b, m):
         last = y.pop()
         retake = last.to_square == mv.to_square and y.is_capture(last)
     step = lambda u: (chess.square_rank(u.to_square) - chess.square_rank(u.from_square)) * (1 if me == chess.WHITE else -1)
-    infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=DEEP), multipv=2) if i.get('pv')]
+    infos = [i for i in eng.analyse(b, upto(DEEP), multipv=2) if i.get('pv')]
     t = set()
     if allowed:                    # their threat was already there; or new: a long think means it was calculated wrong
         t.add('threat' if ref and was_threat(eng, b, ref[0]) else 'calc' if (m.get('spent') or 0) >= 15 else 'reply')
@@ -331,7 +340,8 @@ def clamp_of(b, m):
                 check = [san, i]
             s = u.to_square
             if (i <= 4 and x.is_capture(u) and not x.is_en_passant(u) and last != (s, True)       # not a recapture
-                    and VALUE[x.piece_type_at(s)] > worth):                                      # the most valuable one
+                    and VALUE[x.piece_type_at(s)] > worth                                        # the most valuable one
+                    and start.piece_at(s) == x.piece_at(s)):                                     # and it already stood there
                 cheapest = min(VALUE[x.piece_type_at(a)] or 100 for a in x.attackers(att, s))
                 if len(x.attackers(att, s)) > len(x.attackers(not att, s)) or cheapest < VALUE[x.piece_type_at(s)]:
                     loose, worth = [f"{NAME[x.piece_type_at(s)]} on {chess.square_name(s)}"], VALUE[x.piece_type_at(s)]
@@ -361,12 +371,12 @@ def continuation(eng, b, best):
     for _ in range(EXTRA):
         if x.is_game_over():
             break
-        reply = eng.analyse(x, chess.engine.Limit(depth=DEEP))['pv'][0]
+        reply = eng.analyse(x, upto(DEEP))['pv'][0]
         y = x.copy()
         y.push(reply)
         if y.is_game_over():
             break
-        infos = [i for i in eng.analyse(y, chess.engine.Limit(depth=DEEP), multipv=3) if i.get('pv')]
+        infos = [i for i in eng.analyse(y, upto(DEEP), multipv=3) if i.get('pv')]
         top = win_chance(infos[0]['score'], me)
         second = win_chance(infos[1]['score'], me) if len(infos) > 1 else 0.0
         mates = [i['score'].pov(me).mate() or 0 for i in infos] + [0]
@@ -386,14 +396,14 @@ def moment(eng, row):
     """A closer look at one mistake. Returns None if it turns out to be small."""
     b, mv = row['board'], row['move']
     me = b.turn
-    infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=DEEP), multipv=5) if i.get('pv')]
+    infos = [i for i in eng.analyse(b, upto(DEEP), multipv=5) if i.get('pv')]
     pv, before = infos[0]['pv'], win_chance(infos[0]['score'], me)
     b2, ref, score = b.copy(), [], None
     b2.push(mv)
     if b2.is_game_over():
         after = 50.0
     else:
-        info = eng.analyse(b2, chess.engine.Limit(depth=DEEP))
+        info = eng.analyse(b2, upto(DEEP))
         ref, score = info['pv'], info['score']
         after = win_chance(score, me)
     drop = before - after
@@ -418,6 +428,7 @@ def moment(eng, row):
     m['tags'] = tags_of(eng, b, m)
     m['motifs'] = motifs_of(b, m)
     m['clamp'] = clamp_of(b, m)
+    m['hold'] = holding(eng, b, pv[0])
     return m
 
 
@@ -428,47 +439,124 @@ def summary(rows):
     return [round(max(w)), round(min(w)), big(True), big(False)]
 
 
+def every(eng, b):
+    """[(move, win chance)] for every legal move, best first."""
+    infos = [i for i in eng.analyse(b, upto(13), multipv=b.legal_moves.count()) if i.get('pv')]
+    return [(i['pv'][0], win_chance(i['score'], b.turn)) for i in infos]
+
+
+def close(ws, points):
+    """How many moves lose fewer than this many points against the best one."""
+    return sum(ws[0][1] - w < points for _, w in ws)
+
+
+def holding(eng, b, best):
+    """How many legal moves were fine, for Think or move?. None in check and when the best move just takes back."""
+    if b.is_check() or b.move_stack and b.peek().to_square == best.to_square and b.is_capture(best):
+        return None
+    return close(every(eng, b), 10)
+
+
+def fine(rows, gid, cost=2):
+    """Your fine moves in open positions, in a mixed but fixed order, so that the stage of the game gives nothing away."""
+    ok = [r for r in rows if r['mine'] and r['board'].fullmove_number >= 11 and 25 <= r['before'] <= 85 and r['before'] - r['after'] <= cost
+          and not r['board'].is_check() and r['board'].legal_moves.count() >= 12]
+    random.Random(gid).shuffle(ok)
+    return ok
+
+
+def is_long(r):
+    """About twice your usual time at that stage of the game."""
+    return (r['spent'] or 0) >= (20 if r['board'].fullmove_number <= 30 else 14)
+
+
+def base(r, gid, kind):
+    b = r['board']
+    return {'id': f"{gid}-{kind}{r['ply']}", 'fen': b.fen(), 'no': b.fullmove_number, 'prev': b.peek().uci() if b.move_stack else None}
+
+
 def calm(eng, rows, gid):
-    """Up to 2 positions where you played a fine move and several others were fine too, for the drills."""
-    ok = [r for r in rows if r['mine'] and 9 <= r['board'].fullmove_number <= 34 and 25 <= r['before'] <= 80 and r['before'] - r['after'] <= 2
-          and not r['board'].is_check() and r['board'].legal_moves.count() >= 18]
+    """For Any position: one position where at least 5 moves were good and you found one of them."""
+    for r in [r for r in fine(rows, gid) if not is_long(r)][:4]:
+        b, ws = r['board'], every(eng, r['board'])
+        good = [m for m, w in ws if ws[0][1] - w <= 7]                   # more than the 4 of the test, because a quick look is a few points off
+        if sum(ws[0][1] - w <= 4 for _, w in ws) >= 5 and ws[0][1] - dict(ws).get(r['move'], 0) <= 4:
+            return [dict(base(r, gid, 'q'), good=[m.uci() for m in good], names=[b.san(m) for m in good[:4]], legal=[m.uci() for m in b.legal_moves])]
+    return []
+
+
+def long_thinks(eng, rows, gid):
+    """For Think or move?: up to 2 long thinks where at least half of all moves were fine, the longest first. Not when you were
+    losing, because then even dropping a piece costs few points."""
     out = []
-    for r in ok[len(ok) // 6::max(1, len(ok) // 4)][:4]:                    # spread over the game
-        b, me = r['board'], r['board'].turn
-        after = b.copy()
-        after.push(r['move'])
-        if sum(after.is_capture(x) for x in after.legal_moves) < 2:       # nothing to check, so nothing to learn
+    for r in sorted((r for r in fine(rows, gid, 5) if is_long(r)), key=lambda r: -r['spent'])[:5]:
+        b, ws = r['board'], every(eng, r['board'])
+        if ws[0][1] < 35 or close(ws, 5) < 5 or 2 * close(ws, 10) < len(ws) or ws[0][1] - dict(ws).get(r['move'], 0) > 5:
             continue
-        infos = [i for i in eng.analyse(b, chess.engine.Limit(depth=13), multipv=b.legal_moves.count()) if i.get('pv')]
-        top = win_chance(infos[0]['score'], me)
-        good = [(i['pv'][0], win_chance(i['score'], me)) for i in infos if top - win_chance(i['score'], me) <= 4]
-        mine = next((w for x, w in good if x == r['move']), None)
-        if mine is None or len(good) < 3:
-            continue
-        out.append({'id': f"{gid}-q{r['ply']}", 'fen': b.fen(), 'no': b.fullmove_number, 'uci': r['move'].uci(), 'san': b.san(r['move']),
-                    'prev': b.peek().uci() if b.move_stack else None, 'spent': r['spent'], 'before': round(top), 'after': round(mine),
-                    'good': [x.uci() for x, _ in good], 'names': [b.san(x) for x, _ in good[:4]], 'legal': [x.uci() for x in b.legal_moves]})
+        out.append(dict(base(r, gid, 't'), san=b.san(r['move']), spent=r['spent'], clk=r['clk'], hold=close(ws, 10), of=len(ws),
+                        good=[m.uci() for m, _ in ws[:3]], names=[b.san(m) for m, _ in ws[:3]]))
         if len(out) == 2:
             break
     return out
 
 
-def spot(rows, moments):
-    """Five of your moves in a row with exactly one mistake among them, or None."""
-    mine = [r for r in rows if r['mine']]
-    for m in sorted(moments, key=lambda m: m['after'] - m['before']):
-        at = next((i for i, r in enumerate(mine) if r['ply'] == m['ply']), None)
-        if at is None:
+def tempting(b, move):
+    """Their replies that look dangerous: they win a piece at first sight, or give a check that you can't simply take."""
+    me, x, out = b.turn, b.copy(), []
+    x.push(move)
+    worth = lambda s: VALUE[x.piece_type_at(s)] or 100
+    even = b.is_en_passant(move) or b.is_capture(move) and VALUE[b.piece_type_at(move.to_square)] >= VALUE[b.piece_type_at(move.from_square)]
+    for m in x.legal_moves:
+        if even and m.to_square == move.to_square:                       # they just take back
             continue
-        five = lambda k: mine[at - k:at - k + 5] if at >= k else []
-        fits = [k for k in range(5) if len(five(k)) == 5 and five(k)[0]['board'].fullmove_number >= 5
-                and all(r['before'] - r['after'] <= 5 for i, r in enumerate(five(k)) if i != k)]
-        if fits:
-            k = fits[m['ply'] // 2 % len(fits)]                            # so that its place can't be guessed
-            a, z = rows.index(five(k)[0]), rows.index(five(k)[4])
-            return {'fen': five(k)[0]['board'].fen(), 'no': five(k)[0]['board'].fullmove_number, 'bad': k, 'm': m['id'],
-                    'line': [[r['board'].san(r['move']), r['move'].uci()] for r in rows[a:z + 1]]}
-    return None
+        won, back = worth(m.to_square) if x.is_capture(m) and not x.is_en_passant(m) else 0, x.is_attacked_by(me, m.to_square)
+        if won and (not back or worth(m.from_square) < won) or x.gives_check(m) and (not back or won >= worth(m.from_square)):
+            out.append((won, f'{x.san(m)} {m.uci()}'))
+    return max(out, key=lambda t: t[0])[1] if out else None
+
+
+def answer(eng, r, reply):
+    """What you would play against that reply."""
+    b = r['board'].copy()
+    b.push(r['move'])
+    b.push(chess.Move.from_uci(reply.split(' ')[1]))
+    pv = eng.analyse(b, upto(DEPTH)).get('pv')
+    return ' ' + b.san(pv[0]) if pv else ''
+
+
+def safe(eng, rows, gid, used):
+    """For Safe or blunder?: your fine moves, up to 3 that look risky and in every second game one that does not, so that the
+    look gives little away. 'try' is the scary reply and your answer to it."""
+    ok = [(r, tempting(r['board'], r['move'])) for r in fine(rows, gid)
+          if not is_long(r) and r['ply'] not in used and not (r['board'].move_stack and r['board'].peek().to_square == r['move'].to_square)
+          and material(r['board'], [r['move']] + r['line'], r['board'].turn)[0] >= 0]
+    risky, quiet = [x for x in ok if x[1]], [x for x in ok if not x[1]]
+    return [dict(base(r, gid, 's'), uci=r['move'].uci(), san=r['board'].san(r['move']), after=round(r['after']),
+                 **({'try': reply + answer(eng, r, reply)} if reply else {}))
+            for r, reply in risky[:3] + quiet[:zlib.crc32(gid.encode()) % 2]]
+
+
+def spot(rows, moments):
+    """For Spot the mistake: a mistake that lets them win something after 3 or more fine moves in a row. Shows 0 to 4 of those
+    moves and then the mistake, starting with their move, so that its place can't be guessed."""
+    out = []
+    for m in moments:
+        if m['kind'] != 'allowed' or m['before'] - m['after'] < 15 or 'book' in m['tags'] or len(m['yours']) < 2:
+            continue
+        i, run = next(i for i, r in enumerate(rows) if r['ply'] == m['ply']), 0
+        while i - 2 * run - 2 >= 0 and rows[i - 2 * run - 2]['before'] - rows[i - 2 * run - 2]['after'] <= 5:
+            run += 1
+        if run < 3:
+            continue
+        part = rows[max(0, i - 2 * (zlib.crc32(m['id'].encode()) % (min(run, 4) + 1)) - 1):i + 1]
+        out.append({'m': m['id'], 'fen': part[0]['board'].fen(), 'w': round(part[0]['before']),
+                    'line': [[r['board'].san(r['move']), r['move'].uci()] for r in part]})
+    return out
+
+
+def drills(eng, rows, gid, moments):
+    q = calm(eng, rows, gid)
+    return {'calm': q, 'long': long_thinks(eng, rows, gid), 'safe': safe(eng, rows, gid, {int(x['id'].rsplit('q', 1)[1]) for x in q}), 'spot': spot(rows, moments)}
 
 
 def clocks(game, white):
@@ -511,7 +599,7 @@ def after_ten(eng, game, me):
     b = game.board()
     for node in nodes[:20]:
         b.push(node.move)
-    return round(50.0 if b.is_game_over() else win_chance(eng.analyse(b, chess.engine.Limit(depth=DEPTH))['score'], me))
+    return round(50.0 if b.is_game_over() else win_chance(eng.analyse(b, upto(DEPTH))['score'], me))
 
 
 def analyse_game(eng, item, cfg, zone):
@@ -542,11 +630,31 @@ def analyse_game(eng, item, cfg, zone):
             'me': h.get('WhiteElo' if white else 'BlackElo', '?'), 'clocks': clocks(game, white),
             'opening': opening_of(game), 'w10': round(rows[19]['after']) if len(rows) >= 20 else None,
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
-            'sum': summary(rows), 'calm': calm(eng, rows, item['id']), 'spot': spot(rows, found), 'moments': found}
+            'sum': summary(rows), **drills(eng, rows, item['id'], found), 'moments': found}
 
 
-def upgrade(eng, item, g):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening, the summary and drill positions) without choosing new moments."""
+def ready():
+    """Work done beforehand on a faster computer, so that a new version does not mean a long wait: {game id: fields}."""
+    try:
+        with open(os.path.join(HERE, 'ready.json'), encoding='utf-8') as f:
+            d = json.load(f)
+        return d['games'] if d['v'] == VERSION else {}
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def take_ready(g, r):
+    """True when everything a newer version adds to this game was worked out beforehand."""
+    if not r or {m['id'] for m in g['moments']} != set(r['moments']):
+        return False
+    for m in g['moments']:
+        m.update(r['moments'][m['id']])
+    g.update({k: r[k] for k in ('sum', 'calm', 'long', 'safe', 'spot')}, v=VERSION)
+    return True
+
+
+def upgrade(eng, item, g, recent):
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening, the summary, drill positions and how many moves were fine) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -562,8 +670,9 @@ def upgrade(eng, item, g):
                 m['tags'] = tags_of(eng, board.copy(), m)
             if 'motifs' not in m:
                 m['motifs'] = motifs_of(board.copy(), m)
-            if 'clamp' not in m:
-                m['clamp'] = clamp_of(board.copy(), m)
+            m['clamp'] = clamp_of(board.copy(), m)
+            if 'hold' not in m:
+                m['hold'] = holding(eng, board.copy(), chess.Move.from_uci(m['best']))
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)
@@ -574,17 +683,20 @@ def upgrade(eng, item, g):
         g['w10'] = after_ten(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK)
     if 'clocks' not in g:
         g['clocks'] = clocks(game, g['color'] == 'white')
-    if 'sum' not in g:
+    if 'sum' not in g or recent:
         rows = play_through(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK, g['base'], g['inc'])
-        g['sum'], g['calm'], g['spot'] = summary(rows), calm(eng, rows, g['id']), spot(rows, g['moments'])
+        g['sum'] = summary(rows)
+        if recent:
+            g.update(drills(eng, rows, g['id'], g['moments']))
     g['v'] = VERSION
 
 
 def trim(data):
-    """Drop the drill positions of older games, so that the page stays quick to load."""
+    """Drop the drill positions of older games, so that the page stays quick to load. The sequences for Spot the mistake stay,
+    because they are small and only one game in five has one."""
     for g in sorted(data['games'], key=lambda g: g['at'])[:-RECENT]:
-        g.pop('calm', None)
-        g.pop('spot', None)
+        for k in ('calm', 'long', 'safe'):
+            g.pop(k, None)
 
 
 def main():
@@ -595,17 +707,24 @@ def main():
     data, zone = load_data(), ZoneInfo(cfg['timezone'])
     eng = chess.engine.SimpleEngine.popen_uci(os.environ.get('STOCKFISH_PATH') or shutil.which('stockfish') or '/usr/games/stockfish')
     eng.configure({'Threads': min(4, os.cpu_count() or 1), 'Hash': 256})
+    start, recent = time.time(), {g['id'] for g in sorted(data['games'], key=lambda g: g['at'])[-RECENT:]}
+    new.sort(key=lambda x: bool(x.get('upgrade')))         # new games first
+    done = ready()
     try:
         for n, item in enumerate(new, 1):
             old = next((g for g in data['games'] if g['id'] == item['id']), None)
+            if old and take_ready(old, done.get(old['id'])):
+                continue
             if old:
-                upgrade(eng, item, old)
+                if time.time() - start > BUDGET:
+                    continue
+                upgrade(eng, item, old, old['id'] in recent)
                 save_data(data)
                 print(f"{n}/{len(new)} {old['day']} brought up to date", flush=True)
                 continue
             try:
                 g = analyse_game(eng, item, cfg, zone)
-            except (KeyError, ValueError, AttributeError) as e:
+            except (KeyError, ValueError, AttributeError, IndexError) as e:      # IndexError: a game without moves
                 print(f"{item['id']}: skipped ({e!r})")
                 continue
             data['games'].append(g)

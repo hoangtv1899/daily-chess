@@ -46,7 +46,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .step button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}
 .step button:last-child{margin-right:-12px}
 .step button:disabled{opacity:.28;cursor:default}
-.gm{display:flex;justify-content:space-between;gap:12px;color:var(--soft);font-size:14px}
+.gm{display:flex;min-height:1.4em;justify-content:space-between;gap:12px;color:var(--soft);font-size:14px}
 .gm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gm a{white-space:nowrap}
 .stage{container-type:size;display:grid;place-items:center}
@@ -95,6 +95,8 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .rs button:hover,.btn:hover,.mv:hover{border-color:var(--cobalt)}
 .rs [aria-pressed=true],.btn.pri{background:var(--cobalt);border-color:var(--cobalt);color:var(--on)}
 .btn{font-size:16px;padding:8px 16px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.txt{border:0;color:var(--cobalt)}
 .bts{display:flex;gap:8px}
 .bts .btn{flex:1}
 .line{font-size:15px;line-height:1.5;min-height:44px;max-height:68px;overflow:auto}
@@ -212,13 +214,12 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .dr>i .pc{inset:8%}
 .dr b{display:block;font-size:17px;font-weight:600}
 .dr small{font-size:14px;color:var(--soft);line-height:1.3;display:block}
-.mvs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.mvs button{min-height:46px;padding:4px 2px;font-size:14px;line-height:1.25;border:1px solid var(--line);border-radius:7px;background:none}
-.mvs [aria-pressed=true]{background:var(--tint);border-color:var(--cobalt);font-weight:600}
-.mvs .bad{border-color:var(--red);color:var(--red)}
+.their{font-size:15px;color:var(--soft);min-height:21px}
 #radar{display:block;width:100%;height:auto;aspect-ratio:360/318;max-width:430px;margin:0 auto}
 #radar text{fill:var(--ink);font-size:14px;font-weight:600}
-.rw{margin:10px 0 0;flex-wrap:wrap}.rw .seg{margin:0}
+.ss{margin:10px 0 2px}
+.ss button{padding-inline:11px;white-space:nowrap}.ss small{font-size:13px;font-weight:400;margin-left:2px}
+.rw{margin:8px 0 0;flex-wrap:wrap}.rw .seg{margin:0}
 .rg i{width:20px;height:0;border-top:3px solid var(--you);background:none!important;border-radius:0}.rg .past{border-top:2px dashed var(--you)}.rg .opp{border-top:2px solid var(--opp)}
 .card{border-top:1px solid var(--line)}
 .card:last-of-type{border-bottom:1px solid var(--line)}
@@ -287,12 +288,13 @@ const MOTIF={fork:'Double attack',hanging:'Hanging piece',mate:'Mating attack',b
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const V=10;                                                        // VERSION in download.py when this page was made
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
-const st={tab:'home',sub:{home:'home',train:'menu',stats:'stats'},k:'retry',only:false,title:'',peek:'',opened:new Set(['rate']),play:{},rm:'30',rw:0,day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');for(const k of ['reasons','seen','cards','play','rm'])if(s[k])st[k]=s[k]}catch(e){}
-const keep=()=>({rv:3,reasons:st.reasons,seen:st.seen,cards:st.cards,play:st.play,rm:st.rm});
+const st={tab:'home',sub:{home:'home',train:'menu',stats:'stats'},k:'retry',only:false,title:'',peek:'',opened:new Set(['rate']),play:{},last:{},rm:'30',rw:0,site:'',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if((s.rv||0)<4)delete s.play;for(const k of ['reasons','seen','cards','play','last','rm','site'])if(s[k])st[k]=s[k]}catch(e){}
+const keep=()=>({rv:4,reasons:st.reasons,seen:st.seen,cards:st.cards,play:st.play,last:st.last,rm:st.rm,site:st.site});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch(e){}};
 const dayName=(d,s)=>{const o=s?{month:'short'}:{};return d===iso(new Date())?'Today, '+fmt(d,o):d===iso(new Date(Date.now()-864e5))?'Yesterday, '+fmt(d,o):fmt(d,s?{month:'short',weekday:'short'}:{weekday:'long'})};   // short on phones, to leave room for the update button
 const onDay=d=>all.filter(m=>m.g.day===d),unseen=L=>L.filter(m=>!st.seen[m.id]);
@@ -320,6 +322,7 @@ function arrow(u,col,white){
   return `<path d="M${x+a*.3} ${y+b*.3}L${hx} ${hy}" stroke="${col}" stroke-width=".17"/><path d="M${tx} ${ty}L${hx-b*.27} ${hy+a*.27}L${hx+b*.27} ${hy-a*.27}Z" fill="${col}"/>`;
 }
 function draw(el,o){
+  const was=el.pos;el.pos=o.p;
   const G=grid(o.p),tag=o.click?'button':'div';let h='';
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     const R=o.white?r:7-r,C=o.white?c:7-c,pc=G[R][C],sq='abcdefgh'[C]+(8-R);
@@ -327,10 +330,16 @@ function draw(el,o){
     h+=`<${tag} class="${cl}" data-sq="${sq}"${o.click?` type="button" aria-label="${sq}"`:''}>${pc==='.'?'':`<i class="pc ${pc===pc.toUpperCase()?'w':'b'}${pc.toUpperCase()}"></i>`}${c===0?`<b class="rk">${8-R}</b>`:''}${r===7?`<b class="fl">${'abcdefgh'[C]}</b>`:''}</${tag}>`;
   }
   el.innerHTML=h+`<svg viewBox="0 0 8 8" aria-hidden="true">${(o.arrows||[]).map(a=>arrow(a[0],a[1],o.white)).join('')}</svg>`;
-  if(o.slide&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-    const f=xy(o.slide.slice(0,2),o.white),t=xy(o.slide.slice(2,4),o.white),p=el.querySelector(`[data-sq="${o.slide.slice(2,4)}"] .pc`),s=el.clientWidth/8;
-    if(p)p.animate([{transform:`translate(${(f[0]-t[0])*s}px,${(f[1]-t[1])*s}px)`},{transform:'none'}],{duration:190,easing:'ease-out'});
-  }
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  if(!o.slide){if(was&&was!==o.p)el.animate([{opacity:.4},{opacity:1}],{duration:250});return}      // any other change of position fades in
+  const ms=o.ms||250,s=el.clientWidth/8,at=q=>el.querySelector(`[data-sq="${q}"]`),glide=(a,b)=>{
+    const [x,y]=xy(a,o.white),[X,Y]=xy(b,o.white),p=at(b).querySelector('.pc');if(!p)return;p.style.zIndex=3;
+    p.animate([{transform:`translate(${(x-X)*s}px,${(y-Y)*s}px)`},{transform:'none'}],{duration:ms,easing:'ease-in-out'}).onfinish=()=>{p.style.zIndex=''}};
+  const a=o.slide.slice(0,2),b=o.slide.slice(2,4);glide(a,b);
+  if(!was||apply(was,o.slide)!==o.p)return;
+  const x=grid(was)[8-b[1]][b.charCodeAt(0)-97];
+  if(x!=='.'){const i=document.createElement('i');i.className=`pc ${x===x.toUpperCase()?'w':'b'}${x.toUpperCase()}`;at(b).prepend(i);i.animate([{opacity:1},{opacity:1,offset:.85},{opacity:0}],{duration:ms}).onfinish=()=>i.remove()}
+  if(/[kK]/.test(grid(was)[8-a[1]][a.charCodeAt(0)-97])&&Math.abs(a.charCodeAt(0)-b.charCodeAt(0))===2)glide((b[0]==='g'?'h':'a')+b[1],(b[0]==='g'?'f':'d')+b[1]);
 }
 function apply(p,u){
   const G=grid(p),c=s=>[8-s[1],s.charCodeAt(0)-97],[r,f]=c(u.slice(0,2)),[R,F]=c(u.slice(2,4)),x=G[r][f];
@@ -419,7 +428,7 @@ function enter(k='retry',L,practice){
 function topUp(){if(st.practice||st.only)return;const left=new Set(st.q.slice(st.t));st.q.push(...shuffle(ids(queue()).filter(id=>!left.has(id))))}
 const uci=x=>x.split(' ')[1];
 function goal(m){const c=st.step?m.cont[st.step-1]:null;return c?{legal:c.l,accept:c.a,best:uci(c.s)}:{legal:m.legal,accept:m.accept,best:m.best}}
-function finish(m){st.phase='right';mark(m);if(!st.practice){const lv=st.cards[m.id]?st.cards[m.id].l:0,l=st.miss?1:Math.min(7,lv+1);st.cards[m.id]={l,d:Date.now()+GAPS[l-1][0]*HOUR};save()}}
+function finish(m){st.phase='right';mark(m);st.last[m.id]=Date.now();if(!st.practice){const lv=st.cards[m.id]?st.cards[m.id].l:0,l=st.miss?1:Math.min(7,lv+1);st.cards[m.id]={l,d:Date.now()+GAPS[l-1][0]*HOUR};save()}}
 function train(o={}){
   const m=byId[st.q[st.t]];$('tname').textContent=st.k==='retry'?'Retry mistakes':st.k==='open'?'Opening fixes':st.title;
   if(!m){
@@ -469,15 +478,16 @@ function train(o={}){
 
 // ---- stats: the radar, then one card for each area.
 // Every row trains its moves when tapped. Points are win chance lost, where 1 point is a win.
+const SITES=['Chess.com','Lichess'],pickSite=()=>SITES.includes(st.site)?DATA.filter(g=>g.site===st.site):DATA;
 function openingsHTML(){
-  const o=openings(),score=L=>{const p=L.reduce((t,g)=>t+(g.res==='Win'?1:g.res==='Draw'?.5:0),0);return`${Math.floor(p)||(p%1?'':0)}${p%1?'½':''}/${L.length}`};
+  const o=openings(pickSite()),score=L=>{const p=L.reduce((t,g)=>t+(g.res==='Win'?1:g.res==='Draw'?.5:0),0);return`${Math.floor(p)||(p%1?'':0)}${p%1?'½':''}/${L.length}`};
   const ten=L=>{const w=L.map(g=>g.w10).filter(x=>x!=null);if(!w.length)return'<td class="na">–</td>';const a=Math.round(w.reduce((t,x)=>t+x,0)/w.length);return`<td class="${a>=55?'ok':a<=45?'no':''}">${a}%</td>`};
   const side=c=>{const K=opOrder(o,c);if(!K.length)return'';let h=`<tr><th>As ${c==='white'?'White':'Black'}</th><th>Games</th><th>Score</th><th>After 10</th></tr>`,last='';
     for(const k of K){const f=k.split('|')[1];if(f!==last){const F=K.filter(x=>x.split('|')[1]===f).flatMap(x=>o[x]);h+=`<tr class="fam"><th>${esc(f)}</th><td>${F.length}</td><td>${score(F)}</td>${ten(F)}</tr>`;last=f}
       h+=`<tr><th class="vr"><button class="hl" data-op="${esc(k)}">${esc(varName(k.split('|')[2]))}</button></th><td>${o[k].length}</td><td>${score(o[k])}</td>${ten(o[k])}</tr>`}
     return`<table class="ck op">${h}</table>`};
   const body=side('white')+side('black');
-  return body?`${body}<p class="key">After 10 is your average chance of winning once both sides have played 10 moves, where 50% is equal. Tap a line to go through its mistakes.</p>`:'';
+  return body?`${body}<p class="key">After 10 is your average chance of winning once both sides have played 10 moves, where 50% is equal. Tap a line to go through its mistakes${st.site?', from both sites':''}.</p>`:'';
 }
 function drill(L,title){st.title=title||'Practice';enter('set',L,true);open('train')}
 const points=L=>L.reduce((t,m)=>t+m.before-m.after,0)/100;
@@ -503,7 +513,8 @@ function drawLines(el,o){
   svg.onpointerdown=show;svg.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons)show(e)};
 }
 function stats(){
-  const gs=DATA.slice(-30),ms=gs.flatMap(g=>g.moments),sets=[],keepSet=(L,t)=>sets.push([L,t])-1;
+  const elo=x=>{const L=DATA.filter(g=>g.site===x&&+g.me);return L.length?L[L.length-1].me:''};
+  const GS=pickSite(),gs=GS.slice(-30),ms=gs.flatMap(g=>g.moments),sets=[],keepSet=(L,t)=>sets.push([L,t])-1;
   const pts=points,p1=x=>x.toFixed(1),pl=(n,w,ws)=>`${n} ${n===1?w:ws||w+'s'}`;
   const bars=(rows,fixed)=>{const r=rows.map(([t,L])=>({t,L,p:pts(L)})).filter(x=>x.L.length);if(!fixed)r.sort((a,b)=>b.p-a.p);const mx=Math.max(.01,...r.map(x=>x.p));
     return r.map(x=>`<button class="hb" data-set="${keepSet(x.L,x.t)}"><span>${esc(x.t)}</span><div><i style="width:${x.p/mx*100}%"></i></div><span>${x.L.length}, ${p1(x.p)} points</span></button>`).join('')};
@@ -512,9 +523,9 @@ function stats(){
   const tacs=Object.entries(tac).sort((a,b)=>(a[0]==='other')-(b[0]==='other')||pts(b[1])-pts(a[1])).map(([k,L])=>[MOTIF[k]||k,L]);
   const high=g=>g.sum?g.sum[0]>=85:g.moments.some(m=>m.before>=85),slip=gs.filter(g=>g.res!=='Win'&&high(g)).reverse(),turn=g=>g.moments.find(m=>m.before>=85)||g.moments.filter(m=>m.before>=60).sort((a,b)=>(b.before-b.after)-(a.before-a.after))[0],sm=slip.map(turn).filter(Boolean);   // the move where it turned
   const add=(d,n)=>{const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},mon=d=>add(d,-((new Date(d+'T12:00Z').getUTCDay()+6)%7));
-  const now=mon(iso(new Date())),weeks=[...new Set(DATA.map(g=>mon(g.day)))].sort().reverse().slice(0,8);
+  const now=mon(iso(new Date())),weeks=[...new Set(GS.map(g=>mon(g.day)))].sort().reverse().slice(0,8);
   const week=w=>{
-    const G=DATA.filter(g=>mon(g.day)===w),n=G.length,k=G.reduce((t,g)=>t+g.moments.length,0),c=r=>G.filter(g=>g.res===r).length;
+    const G=GS.filter(g=>mon(g.day)===w),n=G.length,k=G.reduce((t,g)=>t+g.moments.length,0),c=r=>G.filter(g=>g.res===r).length;
     const name=w===now?'This week':w===add(now,-7)?'Last week':`${fmt(w,{month:'short'})} to ${fmt(add(w,6),{month:'short'})}`;
     const elo=['Lichess','Chess.com'].map(x=>{const L=G.filter(g=>g.site===x&&+g.me).map(g=>+g.me);return L.length?`${x} ${L[0]}${L[L.length-1]!==L[0]?` to ${L[L.length-1]}`:''}`:''}).filter(Boolean).join(', ');
     return`<div class="wk"><p><b>${name}</b><span>${(k/n).toFixed(1)} mistakes a game</span></p><small>${pl(n,'game')}, ${pl(c('Win'),'win')}, ${pl(c('Draw'),'draw')}, ${pl(c('Loss'),'loss','losses')}</small>${elo?`<small>Rating ${esc(elo)}</small>`:''}</div>`};
@@ -557,14 +568,14 @@ function stats(){
     +`<h3>By think time</h3>${rateBars([['Under 6 s',x=>x.spent<6],['6 to 14 s',x=>x.spent>=6&&x.spent<15],['15 s or more',x=>x.spent>=15]])}`
     +`<p class="key">Out of all your moves, how often one was a key mistake. Tap a row to train those mistakes.</p></details>`;
   const R=radarParts(),game=g=>`${esc(fmt(g.day,{month:'short'}))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}`;
-  const slipHTML=slip.length?`<h3>Slipped away</h3>${slip.slice(0,6).map(g=>{const m=turn(g);return m?`<button class="gl" data-go="${esc(m.id)}"><span>${game(g)}</span><small>${esc(label(m,m.san))}, ${STATE(m.before)} → ${STATE(m.after)}</small></button>`:`<p class="gl"><span>${game(g)}</span><small>It slipped away in small steps</small></p>`}).join('')}${sm.length?`<button class="btn" data-set="${keepSet(sm,'Slipped away')}" style="margin-top:6px">Train ${sm.length===1?'it':'these '+sm.length}</button>`:''}`:`<p>None slipped away in your last ${pl(gs.length,'game')}.</p>`;
-  const saved=gs.filter(g=>g.sum&&g.sum[1]<=15&&g.res!=='Loss').reverse(),comeHTML=saved.length?`<h3>Games you saved</h3>${saved.slice(0,6).map(g=>`<p class="gl"><span>${game(g)}</span><small>Your lowest chance was ${g.sum[1]}%${g.link?`. <a href="${esc(g.link)}" target="_blank" rel="noopener">Open the game</a>`:''}</small></p>`).join('')}`:'';
+  const slipHTML=slip.length?`<h3>Slipped away in your last ${pl(gs.length,'game')}</h3>${slip.slice(0,6).map(g=>{const m=turn(g);return m?`<button class="gl" data-go="${esc(m.id)}"><span>${game(g)}</span><small>${esc(label(m,m.san))}, ${STATE(m.before)} → ${STATE(m.after)}</small></button>`:`<p class="gl"><span>${game(g)}</span><small>It slipped away in small steps</small></p>`}).join('')}${sm.length?`<button class="btn" data-set="${keepSet(sm,'Slipped away')}" style="margin-top:6px">Train ${sm.length===1?'it':'these '+sm.length}</button>`:''}`:`<p>None slipped away in your last ${pl(gs.length,'game')}.</p>`;
+  const saved=gs.filter(g=>g.sum&&g.sum[1]<=15&&g.res!=='Loss').reverse(),comeHTML=saved.length?`<h3>Games you saved in your last ${pl(gs.length,'game')}</h3>${saved.slice(0,6).map(g=>`<p class="gl"><span>${game(g)}</span><small>Your lowest chance was ${g.sum[1]}%${g.link?`. <a href="${esc(g.link)}" target="_blank" rel="noopener">Open the game</a>`:''}</small></p>`).join('')}`:'';
   const tacHTML=(leaks.length?`<h3>Your leaks</h3>${bars(leaks.map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:'')
     +(tacs.length?`<h3>Patterns you miss</h3>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'');
-  const last=x=>{const L=DATA.filter(g=>g.site===x&&+g.me);return L.length?L[L.length-1].me:''},card=(id,t,v,sub,b)=>`<details class="card" id="c-${id}"${st.opened.has(id)?' open':''}><summary><b>${t}</b><span>${v}<small>${sub}</small></span></summary><div class="in">${b}</div></details>`;
+  const last=x=>{const L=GS.filter(g=>g.site===x&&+g.me);return L.length?L[L.length-1].me:''},card=(id,t,v,sub,b)=>`<details class="card" id="c-${id}"${st.opened.has(id)?' open':''}><summary><b>${t}</b><span>${v}<small>${sub}</small></span></summary><div class="in">${b}</div></details>`;
   const area=(id,b)=>{const a=R&&R.A.find(x=>x.id===id),n={win:'Winning positions',open:'Openings',tac:'Tactics',time:'Time',come:'Comebacks'}[id];return card(id,n,a?a.show:'',a?a.sub:'',(a?a.html:'')+b)};
-  $('stats').innerHTML=`<h1>You against your opponents</h1>`+(R?`<div class="row rw"><div class="seg" role="group" aria-label="What to compare"><button data-rm="30" aria-pressed="${st.rm!=='week'}">Last 30 games</button><button data-rm="week" aria-pressed="${st.rm==='week'}">By week</button></div>${st.rm==='week'?`<div class="step"><button data-rw="1" aria-label="Week before"${R.P.older?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><button data-rw="-1" aria-label="Week after"${R.P.newer?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div>`:''}</div><div>${R.svg}</div><p class="lg rg" style="justify-content:center"><span><i></i>${esc(R.P.a)}</span>${R.past?`<span><i class="past"></i>${esc(R.P.b)}</span>`:''}<span><i class="opp"></i>Opponents</span></p><p class="key">Outside the grey ring means better than the people you played. Tap a name to open its card.${R.P.few?' A week with fewer than 10 games can swing a lot.':''}</p>`:'<p class="key" style="margin:8px 0 16px">The radar appears once GitHub has looked at every move of your games.</p>')
-    +`<div style="margin-top:14px">`+card('rate','Rating',last('Chess.com')||last('Lichess'),last('Chess.com')?'Chess.com':'Lichess',`<svg id="rate" role="img" aria-label="Your rapid rating on each site"></svg>${siteGap()}<h3>Week by week</h3>${weeks.map(week).join('')}`)
+  $('stats').innerHTML=`<h1>You against your opponents</h1><div class="seg ss" role="group" aria-label="Which site">${['',...SITES].map(x=>`<button data-site="${x}" aria-pressed="${(st.site||'')===x}">${x?`${x} <small>${elo(x)}</small>`:'Both'}</button>`).join('')}</div>`+(R?`<div class="row rw"><div class="seg" role="group" aria-label="What to compare"><button data-rm="30" aria-pressed="${st.rm!=='week'}">By games</button><button data-rm="week" aria-pressed="${st.rm==='week'}">By week</button></div>${st.rm==='week'?`<div class="step"><button data-rw="1" aria-label="Week before"${R.P.older?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><button data-rw="-1" aria-label="Week after"${R.P.newer?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div>`:''}</div><div>${R.svg}</div><p class="lg rg" style="justify-content:center"><span><i></i>${esc(R.P.a)}</span>${R.past?`<span><i class="past"></i>${esc(R.P.b)}</span>`:''}<span><i class="opp"></i>Opponents</span></p><p class="key">Outside the grey ring means better than the people you played. Tap a name to open its card.${R.P.note}</p>`:`<p class="key" style="margin:8px 0 16px">${GS.some(g=>g.sum)?`The radar needs 10 games${st.site?' on '+st.site:''}. You have ${GS.filter(g=>g.sum).length} so far.`:'The radar appears once GitHub has looked at every move of your games.'}</p>`)
+    +`<div style="margin-top:14px">`+card('rate','Rating',last('Chess.com')||last('Lichess'),last('Chess.com')?(last('Lichess')?`Chess.com, ${last('Lichess')} on Lichess`:'Chess.com'):'Lichess',`<svg id="rate" role="img" aria-label="Your rapid rating${st.site?' on '+st.site:' on each site'}"></svg>${st.site?'':siteGap()}<h3>Week by week</h3>${weeks.map(week).join('')}`)
     +area('win',slipHTML)+area('open',openingsHTML())+area('tac',tacHTML)+area('time',clockHTML)+area('come',comeHTML)
     +card('set','Settings',ghKey()?'Key saved':'','backup, update key',`<p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your training is saved only on this device.</p>
@@ -574,7 +585,7 @@ function stats(){
   <div class="kb"><input type="password" id="key" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key"><button class="btn" id="keysave">Save</button></div>`}
   <p class="key" id="keymsg" role="status">The key stays on this phone and is never in your backup.</p>
   <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`)+`</div>`;
-  $('stats').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day],[data-op],[data-open],[data-rm],[data-rw]');if(!b)return;if(b.dataset.op){pick(b.dataset.op);st.i=0;open('today')}else if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.rm||b.dataset.rw){if(b.dataset.rm){st.rm=b.dataset.rm;st.rw=0;save()}else st.rw=Math.max(0,st.rw+ +b.dataset.rw);const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else if(b.dataset.open)openCard(b.dataset.open);else if(b.dataset.set)drill(...sets[+b.dataset.set])};
+  $('stats').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day],[data-op],[data-open],[data-rm],[data-rw],[data-site]');if(!b)return;if(b.dataset.op){pick(b.dataset.op);st.i=0;open('today')}else if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.rm||b.dataset.rw||b.dataset.site!=null){if(b.dataset.site!=null){st.site=b.dataset.site;st.rw=0;save()}else if(b.dataset.rm){st.rm=b.dataset.rm;st.rw=0;save()}else st.rw=Math.max(0,st.rw+ +b.dataset.rw);const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else if(b.dataset.open)openCard(b.dataset.open);else if(b.dataset.set)drill(...sets[+b.dataset.set])};
   st.chart=chart;charts();
   const km=t=>$('keymsg').textContent=t;
   if($('keysave'))$('keysave').onclick=async()=>{const k=$('key').value.trim();if(!k)return km('Paste the key first.');setKey(k);km('Checking the key…');
@@ -592,12 +603,12 @@ function stats(){
 const backup=()=>JSON.stringify({app:'daily-chess',saved:new Date().toISOString(),...keep()});
 function restore(t){
   const b=JSON.parse(t);if(b.app!=='daily-chess')throw new Error('wrong file');
-  Object.assign(st.reasons,b.reasons);Object.assign(st.seen,b.seen);for(const[k,v]of Object.entries(b.play||{}))if(Array.isArray(v)&&(!st.play[k]||v[1]>st.play[k][1]))st.play[k]=[+v[0]||0,+v[1]||0];
+  Object.assign(st.reasons,b.reasons);Object.assign(st.seen,b.seen);for(const[k,v]of Object.entries(b.last||{}))st.last[k]=Math.max(st.last[k]||0,+v||0);if((b.rv||0)>=4)for(const[k,v]of Object.entries(b.play||{}))if(Array.isArray(v)&&(!st.play[k]||v[1]>st.play[k][1]))st.play[k]=[+v[0]||0,+v[1]||0];
   for(const[k,c]of Object.entries(b.cards||{}))if(!st.cards[k]||c.l>st.cards[k].l)st.cards[k]={l:Math.max(1,Math.min(7,+c.l||1)),d:+c.d||0};
   save();
 }
 
-function openings(){const o={};for(const g of DATA){const k=opKey(g);if(k)(o[k]=o[k]||[]).push(g)}return o}
+function openings(L=DATA){const o={};for(const g of L){const k=opKey(g);if(k)(o[k]=o[k]||[]).push(g)}return o}
 function opOrder(o,c){const fam={};for(const k in o)if(k.startsWith('op:'+c+'|')){const f=k.split('|')[1];fam[f]=(fam[f]||0)+o[k].length}
   return Object.keys(o).filter(k=>k.startsWith('op:'+c+'|')).sort((a,b)=>{const fa=a.split('|')[1],fb=b.split('|')[1];return fam[fb]-fam[fa]||fa.localeCompare(fb)||o[b].length-o[a].length||a.localeCompare(b)})}
 function names(){const s=innerWidth<440,o=openings();
@@ -644,27 +655,45 @@ function home(){
 
 // ---- train: six drills. The first two use the trainer above, the other four are quick rounds of up to 10
 const DRILLS=[['retry','wN','Retry mistakes'],['open','wP','Opening fixes'],['safe','wR','Safe or blunder?'],['any','wQ','Any position'],['think','wK','Think or move?'],['spot','wB','Spot the mistake']];
-const CALM=()=>DATA.flatMap(g=>(g.calm||[]).map(c=>({...c,g,calm:1})));
-const mate2=m=>m.yours&&m.yours[1];
+// Each has its own kind of mistake, and next to it positions where nothing was wrong. analyse.py picks those: calm, long, safe, spot
+const from=k=>DATA.flatMap(g=>(Array.isArray(g[k])?g[k]:[]).map(x=>({...x,g,ok:1}))),quick=()=>all.filter(m=>!isBook(m)&&answered(m)&&!(m.g.day===days[0]&&isNew(m)));   // not the opening ones, and not today's until you have tried them
+const answered=m=>m.yours&&m.yours[1],cost=m=>m.before-m.after,left=p=>facts(p).left,fast=m=>m.spent!=null&&m.spent<10&&left(m)>=60;
 const POOL={
-  safe:()=>[CALM().map(c=>({...c,ok:1})),all.filter(m=>m.kind==='allowed'&&m.before-m.after>=15&&mate2(m)).map(m=>({...m,ok:0}))],
-  any:()=>[CALM(),all.filter(m=>m.before-m.after>=12)],
-  think:()=>[CALM().filter(c=>c.good.length>=4),all.filter(m=>(m.tags||[]).includes('only'))],
-  spot:()=>[DATA.filter(g=>g.spot&&byId[g.spot.m]).map(g=>({...g.spot,g})),[]]};
-const ready=k=>{const [a,b]=POOL[k]();return k==='spot'?a.length>=3:a.length>=3&&b.length>=3};
+  safe:()=>{const S=new Set(from('spot').map(s=>s.m));return[quick().filter(m=>m.kind==='allowed'&&cost(m)>=15&&!S.has(m.id)),from('safe')]},
+  any:()=>[quick().filter(m=>auto(m).includes('mine')&&m.accept.length<5),from('calm').filter(c=>c.good.length>4)],
+  think:()=>[quick().filter(m=>m.hold&&m.hold<=m.legal.length/4&&(fast(m)||m.spent>=20)),from('long')],
+  spot:()=>{const Q=new Set(ids(quick()));return[from('spot').filter(s=>Q.has(s.m))]}};
+const ready=k=>POOL[k]().every(L=>L.length>2);
 function menu(){
   const due=all.filter(isDue).length,nw=all.filter(isNew).length,bk=all.filter(isBook).length;
-  const say={retry:`Find the better move. ${due} due, ${nw} new`,open:`Your early mistakes and the right move. ${bk} so far`,safe:'One move. Does it lose something?',any:'Sometimes there is a tactic, sometimes not',think:'Does this one deserve your time?',spot:'Five of your moves. One went wrong'};
+  const say={retry:`Find the better move. ${due} due, ${nw} new`,open:`Your early mistakes and the right move. ${bk} so far`,safe:'What can they do after your move?',any:'Is there something to win, or not?',think:'Moves you took too long on, or played too fast',spot:'Follow your game and stop it at the mistake'};
   $('menu').innerHTML=`<h1>Train</h1><div style="margin-top:8px">${DRILLS.map(([k,p,n])=>{const s=st.play[k],on=k==='retry'||(k==='open'?bk>0:ready(k));return`<button class="dr" data-k="${k}"${on?'':' disabled'}><i><i class="pc ${p}"></i></i><span><b>${n}</b><small>${on?say[k]:'Ready once GitHub has picked the positions'}</small></span><small>${s?`${Math.round(100*s[0]/s[1])}% right`:''}</small></button>`}).join('')}</div><p class="key">Every position comes from your own games.</p>`;
   $('menu').onclick=e=>{const k=e.target.closest('.dr')?.dataset.k;if(!k)return;if(k==='retry'||k==='open'){enter(k);open('train')}else{begin(k);open('play')}};
 }
 let D=null;                                                        // the round being played
+const key=p=>p.m||p.id,rested=L=>shuffle(L.slice()).sort((a,b)=>(st.last[key(a)]||0)-(st.last[key(b)]||0));   // the ones you have not met for longest come first, whichever drill they were in
+// 4 to 6 mistakes, and for each a position from about the same stage of another game where nothing was wrong, so that the stage gives nothing away
 function begin(k){
-  const [a,b]=POOL[k]().map(L=>shuffle(L.slice())),n=k==='spot'?6:5;
-  D={k,L:shuffle([...a.slice(0,n),...b.slice(0,n)]),i:0,ok:0};fresh();
+  const [bad,ok=[]]=POOL[k](),n=k==='spot'?5:4+Math.floor(Math.random()*3),slow=k==='think'?rested(bad.filter(m=>m.spent>=20)).slice(0,2):[];
+  const A=[...slow,...rested(k==='think'?bad.filter(fast):bad).slice(0,n-slow.length)],B=[],others=(L,...G)=>{const R=L.filter(p=>!G.includes(p.g));return R.length?R:L};
+  let F=others(rested(ok).slice(0,Math.max(12,Math.ceil(ok.length*2/3))),...A.map(p=>p.g));
+  while(F.length&&A.length&&A.length+B.length<10){
+    const no=A[B.length%A.length].no,gap=p=>Math.abs(p.no-no),p=F.find(p=>gap(p)<4)||F.reduce((a,b)=>gap(b)<gap(a)?b:a);
+    B.push(p);F=others(F.filter(q=>q!==p),p.g);
+  }
+  D={k,L:shuffle([...A,...B]),i:0,ok:0};fresh();
 }
-function fresh(){Object.assign(D,{miss:0,sel:null,done:null,u:null,at:0,fb:''})}
-function verdict(ok){D.done=ok;if(ok&&!D.miss)D.ok++;const s=st.play[D.k]||[0,0];st.play[D.k]=[s[0]+(ok&&!D.miss?1:0),s[1]+1];save();play()}
+function fresh(){Object.assign(D,{miss:0,sel:null,done:null,u:null,fb:'',n:0,busy:0,alarm:0,out:0,v:{line:null,k:0}})}
+function verdict(ok){D.done=ok;st.last[key(D.L[D.i])]=Date.now();if(ok&&!D.miss)D.ok++;const s=st.play[D.k]||[0,0];st.play[D.k]=[s[0]+(ok&&!D.miss?1:0),s[1]+1];save();play(D.k==='safe')}
+// Spot the mistake: their move, a rest, then yours. D.n counts the half-moves shown, and nothing moves until you tap
+const later=(ms,f)=>{const d=D,i=D.i;setTimeout(()=>{if(D===d&&D.i===i)f()},ms)};
+function pair(){Object.assign(D,{alarm:0,busy:1});D.n++;play(true);later(1200,()=>{D.busy=0;D.n++;play(true)})}
+function judge(stop){
+  const end=D.n===D.L[D.i].line.length;D.t=Date.now();
+  if(!end&&!stop)return pair();
+  if(!end){D.miss++;D.alarm=1;return play()}
+  verdict(stop);later(800,()=>{D.out=1;if(!D.v.line)play(true)});
+}
 function play(slide){
   if(!D)return open('menu');
   const p=D.L[D.i],k=D.k;$('pname').textContent=DRILLS.find(x=>x[0]===k)[2];$('pcount').textContent=p?`${D.i+1} of ${D.L.length}`:'';
@@ -672,39 +701,44 @@ function play(slide){
   $('b3').onclick=null;
   if(!p){
     const e=D.L[D.L.length-1];$('pgame').textContent='';draw($('b3'),{p:e?e.fen.split(' ')[0]:START,white:!e||e.g.color==='white'});
-    $('p3').innerHTML=`<h2 style="font-size:24px">${D.ok} of ${D.L.length} right first time</h2><div class="bts"><button class="btn pri" data-a="again">Play another round</button><button class="btn" data-a="quit">Other drills</button></div>`;
+    $('p3').innerHTML=`<h2 style="font-size:24px">${D.ok} of ${D.L.length} right first time</h2>${k==='think'?`<p>The ${D.L.filter(p=>p.ok).length} easy ones took you ${clock(D.L.reduce((t,p)=>t+(p.ok?p.spent:0),0))} in your games.</p>`:''}<div class="bts"><button class="btn pri" data-a="again">Play another round</button><button class="btn" data-a="quit">Other drills</button></div>`;
   }else{
     const W=p.g.color==='white',side=W?'White':'Black',f=p.fen.split(' ')[0],dn=D.done,nm=(n,s)=>n+(W?'. ':'... ')+s;let h='';
     $('pgame').textContent=dn==null?'From one of your games':`${fmt(p.g.day)} vs ${p.g.elo} on ${p.g.site}`;
     if(k==='safe'){
       if(dn==null){draw($('b3'),{p:f,white:W,arrows:[[p.uci,BLUE]],last:two(p.prev)});h=`<h2 class="ask">You are ${side}. Is ${esc(nm(p.no,p.san))} safe?</h2><div class="bts"><button class="btn" data-v="1">Safe</button><button class="btn" data-v="0">Blunder</button></div>`}
-      else{draw($('b3'),{p:apply(f,p.uci),white:W,last:two(p.uci),arrows:p.ok?[]:[[uci(p.yours[1]),RED]],slide:slide?p.uci:null});h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'It is safe':'It is a blunder'))+why(p.ok?`Nothing drops. Your chances were ${p.before}% before it and ${p.after}% after.`:p.why)+(p.ok?'':clampHTML(p))+next}
+      else{const r=p.ok?p.try:p.yours[1];draw($('b3'),{p:apply(f,p.uci),white:W,last:two(p.uci),arrows:r?[[uci(r),p.ok?BLUE:RED]]:[],slide:slide?p.uci:null});h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'It is safe':'It is a blunder'))+why(p.ok?`${r?`They can try ${r.split(' ')[0]}, but ${r.split(' ')[2]?`then you have ${r.split(' ')[2]}. Your`:'your'}`:'Nothing drops. Your'} chances stay at ${p.after}%.`:p.why)+(p.ok?'':clampHTML(p))+next}
     }else if(k==='think'){
-      const only=!p.calm;
-      if(dn==null){draw($('b3'),{p:f,white:W,last:two(p.prev)});h=`<h2 class="ask">You are ${side}. Play quickly, or stop and think?</h2><div class="bts"><button class="btn" data-v="0">Play quickly</button><button class="btn" data-v="1">Stop and think</button></div>`}
-      else{draw($('b3'),{p:f,white:W,arrows:(only?[p.best]:p.good.slice(0,3)).map(u=>[u,GREEN])});h=say(dn,(dn?'Right. ':'Not quite. ')+(only?'This one needs time':'A quick move is fine'))+why(only?`Only ${p.bestSan} works. Every other move loses 10 points or more.`:`${p.names.slice(0,3).join(', ')} are all good, so a long think gains little.`)+(p.spent==null?'':`<p class="key" style="margin:0">In the game you spent ${secs(p.spent)} here.</p>`)+next}
+      if(dn==null){draw($('b3'),{p:f,white:W,last:two(p.prev)});h=`<h2 class="ask">You are ${side}. Play quickly, or stop and think?</h2><div class="bts"><button class="btn" data-v="1">Play quickly</button><button class="btn" data-v="0">Stop and think</button></div>`}
+      else{draw($('b3'),{p:f,white:W,arrows:p.ok?p.good.map(u=>[u,GREEN]):[[p.uci,RED],[p.best,GREEN]]});
+        h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'A quick move is fine':'This one needs time'))+why(p.ok?`${p.hold} of ${p.of} moves were fine here, like ${p.names.slice(0,2).join(', ')} and ${p.names[2]}.`:`Only ${p.hold===1?'one move was':`${p.hold} of ${p.legal.length} moves were`} fine here. ${p.why.split('. ')[0].replace(/\.?$/,'.')}`)+`<p class="key" style="margin:0">In the game you took ${secs(p.spent)} of your ${clock(left(p))} and played ${esc(p.san)}.</p>`+next}
     }else if(k==='any'){
-      const acc=p.calm?p.good:[p.best,...p.accept];
+      const acc=p.ok?p.good:[p.best,...p.accept];
       if(dn==null){
         draw($('b3'),{p:f,white:W,click:true,sel:D.sel,tg:D.sel?p.legal.filter(u=>u.startsWith(D.sel)).map(u=>u.slice(2,4)):null,last:two(p.prev),arrows:D.miss>1?[[acc[0],GREEN]]:[]});
         h=(D.fb?say(0,D.fb):`<h2 class="ask">${side} to move. Find a good move</h2>`)+(D.miss>1?'':'<div class="bts"><button class="btn" data-a="show">Show me</button></div>');
         $('b3').onclick=e=>{const q=e.target.closest('.sq')?.dataset.sq;if(!q)return;const hit=D.sel&&p.legal.filter(u=>u.startsWith(D.sel+q));
-          if(hit&&hit.length){const u=hit.find(x=>x[4]==='q')||hit[0];D.sel=null;if(acc.includes(u)){D.u=u;D.slide=u;verdict(true)}else{D.miss++;D.fb=D.miss>1?'Not that one. Play the green arrow':'Not that one. Try again';play();const b=$('b3');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}}
+          if(hit&&hit.length){const u=hit.find(x=>x[4]==='q')||hit[0];D.sel=null;if(acc.includes(u)){D.u=u;verdict(true)}else{D.miss++;D.fb=D.miss>1?'Not that one. Play the green arrow':'Not that one. Try again';play();const b=$('b3');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}}
           else{D.sel=p.legal.some(u=>u.startsWith(q))&&D.sel!==q?q:null;play()}};
-      }else{draw($('b3'),{p:apply(f,D.u),white:W,last:two(D.u),slide:D.u});h=say(1,D.miss?'That is the move':p.calm?'Good move':'Correct')+why(p.calm?`A calm position. ${p.names.join(', ')} are all fine here.`:p.why)+next}
+      }else{draw($('b3'),{p:apply(f,D.u),white:W,last:two(D.u),slide:D.u});h=say(1,p.ok?'Good move':D.miss?'That is the move':D.u===p.best?'You found it':'Also good')+why(p.ok?`No single move stands out here. ${p.names.slice(0,-1).join(', ')} and ${p.names[p.names.length-1]} are all good.`:p.why.split('. ').pop())+(p.ok?'':`<p class="key" style="margin:0">In the game you played ${esc(p.san)}.</p>`)+next}
     }else{
-      const m=byId[p.m],pos=p.line.slice(0,D.at*2+1).reduce((x,q)=>apply(x,q[1]),f),u=p.line[D.at*2][1];
-      draw($('b3'),{p:pos,white:W,last:two(u),slide:slide?u:null});
-      h=(dn==null?`<h2 class="ask">You are ${side}. Which move was the mistake?</h2>`:say(dn,dn?'Right, that was the one':'Not that one'))+`<div class="mvs">${[0,1,2,3,4].map(j=>`<button data-m="${j}" aria-pressed="${j===D.at}" class="${dn!=null&&j===p.bad?'bad':''}">${p.no+j}${W?'.':'...'}<br>${esc(p.line[j*2][0])}</button>`).join('')}</div>`
-        +(dn==null?`<button class="btn pri" data-a="pick">${esc(p.line[D.at*2][0])} was the mistake</button><p class="key" style="margin:0">Tap a move to see the board after it.</p>`:why(m.why)+`<p class="key" style="margin:0">${esc(m.bestSan)} was better.</p>`+next);
+      const m=byId[p.m],x=D.v.line?lines(m,D.v):null,L=p.line.slice(0,D.n).map(q=>q[1]);if(D.out)L.push(uci(m.yours[1]));
+      const u=L[L.length-1],mine=esc(nm(m.no-(p.line.length-D.n)/2,D.n?p.line[D.n-1][0]:'')),off=D.busy?' disabled':'';
+      draw($('b3'),{p:x?x.p:L.reduce((q,w)=>apply(q,w),f),white:W,last:x?x.last:two(u),slide:slide?(x?x.cur:u):null,ms:350,arrows:D.out&&!x?[[u,RED]]:[]});
+      if(dn!=null)h=`<div class="rowx"><h2 class="ask ${dn?'ok':'no'}">${dn?'Right, that was it':'That was the mistake'}</h2>${next}</div>`+pairHTML(m,D.v)+(D.v.line?stepHTML(m,D.v,'Close'):why(m.why)+`<p class="key" style="margin:0">${m.before-p.w>=10?`Your chances had gone up to ${m.before}% by then. Your move dropped them to ${m.after}%.`:`Your chances fell from ${m.before}% to ${m.after}%.`}</p>`);
+      else if(!D.n&&!D.busy)h=`<h2 class="ask">You are ${side} and ${{winning:'winning',better:'better',equal:'the game is equal',worse:'worse',losing:'losing'}[STATE(p.w)]}</h2>${D.i?'':'<p>Your game plays on, move by move. Stop it at your mistake.</p>'}<button class="btn pri" data-a="on">Start</button>`;
+      else h=`<div><p class="their">${D.busy===2?'':`They played ${esc(p.line[D.n-(D.busy?1:2)][0])}`}</p><h2 class="ask ${D.alarm?'no':''}">${D.busy?'':D.alarm?`No, ${mine} was fine`:`You played ${mine}`}</h2></div>`
+        +(D.alarm?'<button class="btn pri" data-a="on">Play on</button>':`<div class="bts"><button class="btn" data-a="on"${off}>Fine, play on</button><button class="btn" data-a="stop"${off}>Mistake</button></div><button class="btn txt" data-a="replay"${off}>Show again</button>`);
     }
     $('p3').innerHTML=h;
   }
-  $('p3').onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
-    if(d.v!=null){D.done=null;const right=+d.v===(k==='safe'?p.ok:p.calm?0:1);verdict(right)}
-    else if(d.m!=null){D.at=+d.m;play(true)}
+  $('p3').onclick=e=>{const b=e.target.closest('button');if(!b||k==='spot'&&Date.now()-D.t<400)return;const d=b.dataset;   // a quick second tap would skip what the first one showed
+    if(d.v!=null){D.done=null;verdict(+d.v===(p.ok?1:0))}
     else if(d.cl){st.cl=[p.id,d.cl];b.closest('.clamp').outerHTML=clampHTML(p)}
-    else if(d.a==='pick')verdict(D.at===p.bad);
+    else if(k==='spot'&&p&&(d.ln||['back','fwd','close'].includes(d.a)))tap(b,byId[p.m],D.v,play);
+    else if(d.a==='on')D.n&&!D.alarm?judge(false):pair();
+    else if(d.a==='stop')judge(true);
+    else if(d.a==='replay'){D.busy=2;D.n-=2;play();later(500,pair)}
     else if(d.a==='show'){D.miss=2;D.sel=null;D.fb='Play the green arrow';play()}
     else if(d.a==='next'){D.i++;fresh();play()}
     else if(d.a==='again'){begin(k);play()}
@@ -716,10 +750,10 @@ function play(slide){
 const plusDays=(d,n)=>{const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},monday=d=>plusDays(d,-((new Date(d+'T12:00Z').getUTCDay()+6)%7));
 function weekName(w){const now=monday(iso(new Date())),e=plusDays(w,6);return w===now?'This week':w===plusDays(now,-7)?'Last week':`${fmt(w,{month:'short'})} to ${e.slice(5,7)===w.slice(5,7)?+e.slice(8):fmt(e,{month:'short'})}`}
 function radarPick(){
-  const A=DATA.filter(g=>g.sum);if(A.length<10)return null;
-  if(st.rm!=='week'){const L=A.slice(-30),B=A.slice(-60,-30);return{L,B:B.length>=15?B:[],a:`Last ${L.length} games`,b:`${B.length} before`,now:'You now',was:'You before'}}
+  const A=pickSite().filter(g=>g.sum);if(A.length<10)return null;
+  if(st.rm!=='week'){const n=A.length>=20?Math.min(30,A.length>>1):A.length,L=A.slice(-n),B=A.length>=20?A.slice(-2*n,-n):[];return{L,B,a:`Last ${n} games`,b:`${B.length} before`,now:'You now',was:'You before',note:n<20?` With only ${n} games, this can swing a lot.`:''}}
   const W=[...new Set(A.map(g=>monday(g.day)))].sort(),i=Math.max(0,W.length-1-st.rw),at=w=>A.filter(g=>monday(g.day)===w),L=at(W[i]),B=i?at(W[i-1]):[];
-  return{L,B,a:`${weekName(W[i])} (${L.length})`,b:i?`${weekName(W[i-1])} (${B.length})`:'',now:weekName(W[i]),was:i?weekName(W[i-1]):'',name:weekName(W[i]),older:i>0,newer:i<W.length-1,few:L.length<10||i&&B.length<10};
+  return{L,B,a:`${weekName(W[i])} (${L.length})`,b:i?`${weekName(W[i-1])} (${B.length})`:'',now:weekName(W[i]),was:i?weekName(W[i-1]):'',name:weekName(W[i]),older:i>0,newer:i<W.length-1,note:L.length<10||i&&B.length<10?' A week with fewer than 10 games can swing a lot.':''};
 }
 function radarParts(){
   const P=radarPick();if(!P)return null;const {L,B}=P;
@@ -748,12 +782,12 @@ function siteGap(){
 }
 function charts(){
   if($('clk')&&st.opened.has('time')&&st.chart)drawLines($('clk'),st.chart);
-  const s=$('rate');if(!s||!st.opened.has('rate'))return;
-  const at=DATA.length?DATA[0].at:0,P=x=>DATA.filter(g=>g.site===x&&+g.me).map(g=>[(g.at-at)/86400,+g.me]),L=P('Lichess'),C=P('Chess.com'),all_=[...L,...C];if(all_.length<2)return;
+  const s=$('rate');if(!s||!st.opened.has('rate'))return;s.innerHTML='';
+  const DS=pickSite(),at=DS.length?DS[0].at:0,P=x=>DS.filter(g=>g.site===x&&+g.me).map(g=>[(g.at-at)/86400,+g.me]),L=P('Lichess'),C=P('Chess.com'),all_=[...L,...C];if(all_.length<2)return;
   const W=s.clientWidth||340,H=190,x1=Math.max(...all_.map(p=>p[0]),1),ys=all_.map(p=>p[1]),lo=Math.floor((Math.min(...ys)-10)/50)*50,hi=Math.ceil((Math.max(...ys)+10)/50)*50,step=hi-lo>300?100:50,x=v=>40+v/x1*(W-118),y=v=>10+(hi-v)/(hi-lo)*(H-38);
   let h='';for(let v=lo;v<=hi;v+=step)h+=`<line x1="40" x2="${W-78}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="34" y="${y(v)+4}" text-anchor="end">${v}</text>`;
   const ln=(P,c,n)=>{if(!P.length)return'';const e=P[P.length-1];return`<path d="M${P.map(p=>x(p[0]).toFixed(1)+' '+y(p[1]).toFixed(1)).join('L')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/><circle cx="${x(e[0])}" cy="${y(e[1])}" r="4" fill="${c}" stroke="var(--bg)" stroke-width="2"/><text class="t" x="${x(e[0])+8}" y="${y(e[1])-1}">${n}</text><text class="t" x="${x(e[0])+8}" y="${y(e[1])+14}">${e[1]}</text>`};
-  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=h+ln(L,'var(--opp)','Lichess')+ln(C,'var(--you)','Chess.com')+`<text x="40" y="${H-6}">${fmt(DATA[0].day,{month:'short'})}</text><text x="${W-78}" y="${H-6}" text-anchor="end">${fmt(DATA[DATA.length-1].day,{month:'short'})}</text>`;
+  s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=h+ln(L,'var(--opp)','Lichess')+ln(C,'var(--you)','Chess.com')+`<text x="40" y="${H-6}">${fmt(DS[0].day,{month:'short'})}</text><text x="${W-78}" y="${H-6}" text-anchor="end">${fmt(DS[DS.length-1].day,{month:'short'})}</text>`;
 }
 
 // ---- update now: asks GitHub to run the update job at once. The key stays on this phone and never in a backup
@@ -794,8 +828,9 @@ async function updateNow(){
 }
 async function load(){
   const r=await fetch('data.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);
-  const busy=st.tab==='play'||st.tab==='train'&&st.phase;          // never redraw under a move you are thinking about
-  if(use(await r.json())&&!busy)go()
+  const d=await r.json(),busy=st.tab==='play'||st.tab==='train'&&st.phase;          // never redraw under a move you are thinking about
+  if(stamp&&d.games.some(g=>g.v>V)){if(!busy)location.reload();return}              // this page was left open while a newer one came out
+  if(use(d)&&!busy)go()
 }
 $('day').onchange=e=>{pick(e.target.value);go()};
 $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
