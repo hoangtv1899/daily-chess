@@ -4,7 +4,8 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 
 - **Home** shows the newest day's games. "Solve today's mistakes" asks for the better move before it explains
   anything, and "Go over the day" then goes through each mistake with its labels and CLAMP (Checks, Loose pieces,
-  Alignments, Mobility, Passed pawns). Older days, and every opening, are in the menu at the top of that review.
+  Alignments, Mobility, Passed pawns). Older days, and every opening, are in the menu at the top of that review. Below the
+  games is your biggest leak, the type of tactic you got wrong more often than your opponents did in your last 30 games.
 - **Train** has six drills, all made from your own games. Each one trains something different, so each picks its own
   positions.
 
@@ -23,7 +24,8 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 - **Stats** shows both sites together, or only Chess.com or Lichess, with your rating on each. It opens with a radar of
   five areas. The solid shape is your last 30 games, the dashed one the 30 before, and the ring is your opponents.
   "By week" compares one week with the week before instead. Each area has a card with the numbers behind it, next to
-  Rating and Settings.
+  Rating and Settings. The Tactics card has a second radar with eight types of tactics, and below it your improvement
+  areas and strengths. A tap on a row trains your own mistakes of that type.
 
 ## How it works
 
@@ -57,14 +59,39 @@ Stockfish picks these labels.
 | Didn't know the opening | the mistake comes in the first 10 moves |
 | Wrong plan | a slower mistake that none of the others explain |
 
-Lost focus is left to you. Tactics are also sorted into patterns: double attack, pin, skewer, discovered attack,
-hanging piece, promotion, back-rank mate and mating attack. The rest count as other tactics.
+Lost focus is left to you. When there was a tactic, its type comes first and takes the place of "Missed their reply" and
+"Missed my tactic".
+
+### Types of tactics
+
+Every move that costs 10 points or more, yours or your opponent's, gets a type. You allowed the tactic when their reply wins
+something, and you missed it when your better move would have. If both are true, the bigger one counts.
+
+| Type | What happens |
+|---|---|
+| King attacks | mate, or checks that win something |
+| Discovered attacks | a piece moves away and opens a line for the one behind it |
+| Forks | one move makes two threats |
+| Hanging pieces | a piece can be taken for less than it is worth, or it is attacked and has no way out |
+| Loose pawns | the same with a pawn, or anything else that wins about one point |
+| Passed pawns | a pawn becomes a queen or gets close to it |
+| Pins and skewers | two pieces stand on one line, and the front one can't move or has to |
+| Removing the defender | the piece that protects another one is taken or lured away |
+
+On the tactic radar the distance from the ring is the difference in mistakes per game, so the point furthest inside is where
+you lose most ground to your opponents. An improvement area is a type you got wrong at least twice more than they did, and a
+strength is the other way round.
+
+The rules are in `tactics.py`. On 1,500 Lichess puzzles that were not used to make them, they found all hanging pieces, 94%
+of the trapped pieces, 88% of the forks, 86% of the passed pawns, 81% of the discovered attacks and 80% of the skewers. Pins
+and removed defenders are harder to name. The rules found about a third of those and gave the others another type or none.
 
 | File | What it does |
 |---|---|
 | `settings.json` | usernames, first day, time zone and number of mistakes per game |
 | `download.py` | finds new games |
 | `analyse.py` | finds and explains the mistakes |
+| `tactics.py` | names the tactic behind a mistake |
 | `openings.tsv` | opening names, from the Lichess opening list (CC0) |
 | `ready.json` | results worked out beforehand, so that a new version of the page does not mean a long wait |
 | `docs/` | the page itself |

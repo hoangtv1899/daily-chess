@@ -206,7 +206,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .gl2 small{display:block;color:var(--soft);font-size:13px}
 .Win{color:var(--green)}.Loss{color:var(--red)}.Draw{color:var(--soft)}
 .stack{display:grid;gap:10px;margin:18px 0}
-.leak h2{margin:0!important}
+.leak h2{margin:0!important}.leak .bts{width:100%;max-width:420px}.leak .btn{padding-inline:6px}
 #home .stack{margin:12px 0 16px}
 .dr{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:11px 0}
 .dr:disabled{opacity:.5;cursor:default}
@@ -215,10 +215,10 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .dr b{display:block;font-size:17px;font-weight:600}
 .dr small{font-size:14px;color:var(--soft);line-height:1.3;display:block}
 .their{font-size:15px;color:var(--soft);min-height:21px}
-#radar{display:block;width:100%;height:auto;aspect-ratio:360/318;max-width:430px;margin:0 auto}
-#radar text{fill:var(--ink);font-size:14px;font-weight:600}
+.radar{display:block;width:100%;height:auto;max-width:430px;margin:0 auto}
+.radar text{fill:var(--ink);font-size:14px;font-weight:600}
 .ss{margin:10px 0 2px}
-.ss button{padding-inline:11px;white-space:nowrap}.ss small{font-size:13px;font-weight:400;margin-left:2px}
+.ss button{padding-inline:10px;white-space:nowrap}.ss small{font-size:13px;font-weight:400;margin-left:2px}
 .rw{margin:8px 0 0;flex-wrap:wrap}.rw .seg{margin:0}
 .rg i{width:20px;height:0;border-top:3px solid var(--you);background:none!important;border-radius:0}.rg .past{border-top:2px dashed var(--you)}.rg .opp{border-top:2px solid var(--opp)}
 .card{border-top:1px solid var(--line)}
@@ -232,6 +232,11 @@ summary span{font-size:14px;text-align:right}
 summary small{display:block;font-size:13px;color:var(--soft)}
 .more summary{min-height:44px;color:var(--cobalt);font-weight:500;grid-template-columns:auto 14px;justify-content:start}
 .in{padding:2px 0 22px}.in h3:first-child{margin-top:6px}.in .key:first-child{margin-top:0}
+.tr{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:54px;border:0;border-top:1px solid var(--line);background:none;padding:7px 0;text-align:left}
+.tr b{display:block;font-size:16px;font-weight:600;line-height:1.2}.tr small{font-size:13px;color:var(--soft)}
+.ps{display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:3px 8px;align-items:center;font-size:13px;line-height:1.1;font-variant-numeric:tabular-nums}
+.ps i{height:9px;border-radius:2px;background:var(--you)}.ps .opp{background:var(--opp)}
+.tip{font-size:15px;color:var(--soft)}
 .cb{display:grid;grid-template-columns:92px minmax(0,1fr) 96px;gap:10px;align-items:center;font-size:14px;min-height:30px}
 .cb div{background:var(--tint);height:16px;border-radius:3px;overflow:hidden}
 .cb div i{display:block;height:100%;background:var(--you)}.cb .past{opacity:.45}.cb .opp{background:var(--opp)}
@@ -283,16 +288,27 @@ summary small{display:block;font-size:13px;color:var(--soft)}
 <script>
 {
 const REASONS=[['threat','Missed their threat'],['reply','Missed their reply'],['mine','Missed my tactic'],['only','Missed the only move'],['calc','Calculated wrong'],['plan','Wrong plan'],['trade','Bad trade'],['greedy','Too greedy'],['passive','Too passive'],['book',"Didn't know the opening"],['focus','Lost focus']],NAME=Object.fromEntries(REASONS);
-const TIPS={threat:'Before each move, ask what their last move threatens.',reply:'Before you move, look at every check, capture and threat they would have.',calc:'At the end of each line, look at their checks and captures once more.',mine:'Every move, look at all your checks, captures and threats first.',only:'In sharp positions, ask if only one move works, and spend your time there.',greedy:'Before you take, ask what they get in return.',trade:'Before a trade, picture the position after it and ask who is better.',passive:'Before you retreat, look for a move that attacks.',book:'After the game, look up the opening and learn the move you missed.',plan:'On quiet moves, find your worst piece and improve it.'};
-const MOTIF={fork:'Double attack',hanging:'Hanging piece',mate:'Mating attack',backrank:'Back-rank mate',pin:'Pin',skewer:'Skewer',discovered:'Discovered attack',promotion:'Promotion',stalemate:'Stalemate',other:'Other tactic'};
+const HABITS=['threat','calc','plan','trade','greedy','passive','book'];      // the reasons that say something about how you play, whatever the tactic was
+// The tactic behind a mistake is m.tac=[type,0 or 1]: 0 for one you allowed, 1 for one you missed yourself. In the review it is called:
+const SAY={fork:['Missed their fork','Missed my fork'],pin:['Missed their pin','Missed my pin'],skewer:['Missed their skewer','Missed my skewer'],discovered:['Missed their discovered attack','Missed my discovered attack'],mate:['Allowed mate','Missed mate'],backrank:['Allowed a back-rank mate','Missed a back-rank mate'],king:['Missed their king attack','Missed my king attack'],hanging:['Left a piece hanging','Missed a hanging piece'],trapped:['Got a piece trapped','Missed trapping a piece'],pawn:['Left a pawn loose','Missed a loose pawn'],promotion:['Let a pawn run','Missed my passed pawn'],defender:['Lost a defender','Missed taking a defender'],stalemate:['Allowed stalemate','']};
+const named=m=>m.tac&&(SAY[m.tac[0]]||[])[m.tac[1]]||'';
+// In Stats and on Home the types make eight groups, clockwise on the tactic radar: name, short name, types, tip
+const TYPES=[['King attacks','King attacks',['mate','backrank','king'],'Look at every check first, the ones they have after your move and the ones you have.'],
+  ['Discovered attacks','Discovered attacks',['discovered'],'When pieces stand in one line, ask what opens up if the front one moves.'],
+  ['Forks','Forks',['fork'],'Before you move, look for squares where one piece hits two things, theirs first and then yours.'],
+  ['Hanging pieces','Hanging pieces',['hanging','trapped'],'Before you let go of a piece, check what is no longer protected.'],
+  ['Loose pawns','Loose pawns',['pawn'],'After each move, check which pawns nobody protects, yours and theirs.'],
+  ['Passed pawns','Passed pawns',['promotion'],'When a pawn has a free road, count its moves to the last rank before anything else.'],
+  ['Pins and skewers','Pins',['pin','skewer'],'Look for two pieces on one line. Can a bishop, rook or queen use it?'],
+  ['Removing the defender','Defenders',['defender'],'Ask what each piece protects, and what falls if it is taken or chased away.']];
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const V=10;                                                        // VERSION in download.py when this page was made
+const V=11;                                                        // VERSION in download.py when this page was made
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
-const st={tab:'home',sub:{home:'home',train:'menu',stats:'stats'},k:'retry',only:false,title:'',peek:'',opened:new Set(['rate']),play:{},last:{},rm:'30',rw:0,site:'',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
+const st={tab:'home',sub:{home:'home',train:'menu',stats:'stats'},k:'retry',only:false,title:'',peek:'',opened:new Set(['tac','rate']),play:{},last:{},rm:'30',rw:0,site:'',day:'',i:0,v:{line:null,k:0},w:{line:null,k:0},q:[],t:0,practice:false,phase:'',miss:0,sel:null,fb:'',reasons:{},seen:{},cards:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||'{}');if((s.rv||0)<4)delete s.play;for(const k of ['reasons','seen','cards','play','last','rm','site'])if(s[k])st[k]=s[k]}catch(e){}
 const keep=()=>({rv:4,reasons:st.reasons,seen:st.seen,cards:st.cards,play:st.play,last:st.last,rm:st.rm,site:st.site});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(keep()))}catch(e){}};
@@ -356,11 +372,11 @@ function lines(m,v){const p0=m.fen.split(' ')[0];if(!v.line)return{p:p0};const L
 const pairHTML=(m,v)=>`<div class="two"><button class="mv bad" data-ln="yours" aria-pressed="${v.line==='yours'}"><small>You played<span>${secs(m.spent)}</span></small><strong>${esc(label(m,m.san))}</strong></button><button class="mv good" data-ln="better" aria-pressed="${v.line==='better'}"><small>Better</small><strong>${esc(label(m,m.bestSan))}</strong></button></div>`;
 const stepHTML=(m,v,close)=>`<p class="line">${m[v.line].map((x,j)=>`<span class="${j===v.k-1?'on':''}">${num(m,j)}${esc(x.split(' ')[0])}</span>`).join(' ')}</p><div class="steps"><button class="btn" data-a="back" aria-label="Back one move">‹</button><button class="btn" data-a="fwd" aria-label="Forward one move">›</button><button class="btn" data-a="close">${close}</button></div>`;
 const STATE=p=>p>=85?'winning':p>=60?'better':p>40?'equal':p>15?'worse':'losing';
-const auto=m=>(m.tags||{missed:['mine'],allowed:['reply'],strategy:['plan']}[m.kind]||[]).filter(k=>NAME[k]);   // Stockfish's picks; older data has only the kind
+const auto=m=>(m.tags||{missed:['mine'],allowed:['reply'],strategy:['plan']}[m.kind]||[]).filter(k=>NAME[k]&&!(k==='plan'&&named(m)));   // Stockfish's picks; older data has only the kind
 const clock=x=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,'0')}`;
 function facts(m){const left=m.clk!=null&&m.spent!=null?m.clk+m.spent-(m.g.inc||0):null;return{left,low:left!=null&&left<=Math.max(30,(m.g.base||600)/10)}}
 function chipsHTML(m){
-  const f=facts(m),a=STATE(m.before),b=STATE(m.after),c=auto(m).map(k=>[NAME[k],'']);
+  const f=facts(m),a=STATE(m.before),b=STATE(m.after),w=named(m),c=[...(w?[w]:[]),...auto(m).filter(k=>!w||!['reply','mine'].includes(k)).map(k=>NAME[k])].map(x=>[x,'']);
   c.push([a===b?`Was ${a}`:`${a[0].toUpperCase()+a.slice(1)} → ${b}`,'']);
   if(f.left!=null)c.push([`Thought ${secs(m.spent)}, ${f.low?'only ':''}${clock(f.left)} left`,f.low?'hot':'']);
   return `<p class="chips">${c.map(([t,k])=>`<span class="${k}">${esc(t)}</span>`).join('')}</p>`;
@@ -368,18 +384,18 @@ function chipsHTML(m){
 // CLAMP: the five checks before a move. The ones that would have caught this tactic are lit, with what was there
 const CLAMP=[['C','Checks'],['L','Loose pieces'],['A','Alignments'],['M','Mobility'],['P','Passed pawns']];
 function clampSay(m,k){
-  const c=m.clamp,h=(c.c||[]).find(x=>x[0]===k),th=c.side?c.side==='theirs':!(m.motifs&&m.motifs.yours&&!m.motifs.theirs),d=h&&h[1];
+  const c=m.clamp,h=(c.c||[]).find(x=>x[0]===k),th=c.side?c.side==='theirs':!(m.tac&&m.tac[1]),d=h&&h[1];
   if(!h)return{C:th?`Did ${m.san} allow a check?`:'Did you have a check?',L:th?`Did ${m.san} leave anything loose?`:'Was anything of theirs loose?',A:'Was anything lined up on a rank, file or diagonal?',M:'Was a king or a piece short of squares?',P:'Could a passed pawn run?'}[k]+' Not this time.';
   return{C:th?(h[2]?`They had a mating attack with ${d}.`:`After ${m.san} they had ${d}.`):(h[2]?`You had a mating attack with ${d}.`:`You had ${d}.`),
     L:th?(h[2]?`${m.san} stopped defending your ${d}.`:`Your ${d} was loose.`):`Their ${d} was loose.`,
     A:`${th?'Your':'Their'} pieces were lined up for a ${d==='discovered'?'discovered attack':d}.`,
-    M:d==='stalemate'?'Their king had no legal move, so it was stalemate.':`${th?'Your':'Their'} king had no escape square off the back rank.`,
+    M:d==='stalemate'?'Their king had no legal move, so it was stalemate.':d==='trapped'?`${th?'Your':'Their'} piece had no safe square to go to.`:`${th?'Your':'Their'} king had no escape square off the back rank.`,
     P:`${th?'Their':'Your'} pawn${d?` on ${d}`:''} could promote.`}[k];
 }
 function clampHTML(m){
   const c=m.clamp;if(!c)return'';                                   // older data has no CLAMP yet
   const L=c.c||[],on=new Set(L.map(x=>x[0])),k=st.cl&&st.cl[0]===m.id?st.cl[1]:L.length?L[0][0]:'';
-  const say=k?`<b>${CLAMP.find(x=>x[0]===k)[1]}.</b> ${esc(clampSay(m,k))}`:esc(m.kind==='strategy'?'Nothing lit. This was a slower mistake, not a tactic.':'Nothing lit. This tactic has no simple pattern.');
+  const say=k?`<b>${CLAMP.find(x=>x[0]===k)[1]}.</b> ${esc(clampSay(m,k))}`:(m.tac?m.tac.length:m.kind!=='strategy')?'Nothing lit. None of the five checks shows this tactic.':'Nothing lit. This was a slower mistake, not a tactic.';
   return `<div class="clamp"><div class="cls" role="group" aria-label="CLAMP check">${CLAMP.map(([x,t])=>`<button data-cl="${x}" class="${on.has(x)?'on':''}" aria-pressed="${x===k}" aria-label="${t}${on.has(x)?', would have caught it':''}">${x}</button>`).join('')}</div><p class="clt">${say}</p></div>`;
 }
 function tap(b,m,v,again){
@@ -491,7 +507,12 @@ function openingsHTML(){
 }
 function drill(L,title){st.title=title||'Practice';enter('set',L,true);open('train')}
 const points=L=>L.reduce((t,m)=>t+m.before-m.after,0)/100;
-const leakList=ms=>REASONS.map(([k,t])=>({k,t,L:ms.filter(m=>auto(m).includes(k))})).filter(x=>x.L.length).sort((a,b)=>points(b.L)-points(a.L));
+// the eight types in these games: how often you allowed or missed one, how often your opponents did, and your key mistakes of that type
+function tactics(L){return TYPES.map(([name,short,keys,tip])=>{
+  const T=L.flatMap(g=>(g.tac||[]).filter(x=>keys.includes(x[0]))),me=T.filter(x=>x[3]),missed=me.filter(x=>x[1]).length;
+  return{name,short,tip,missed,allowed:me.length-missed,me:me.length,opp:T.length-me.length,cost:me.reduce((s,x)=>s+x[2],0),M:L.flatMap(g=>g.moments).filter(m=>m.tac&&keys.includes(m.tac[0]))}})}
+const more=x=>x.me-x.opp,worst=T=>T.filter(x=>x.me||x.opp).sort((a,b)=>more(b)-more(a)||b.cost-a.cost);   // first the type you got wrong more often than they did
+const split=x=>[x.allowed&&`allowed ${x.allowed}`,x.missed&&`missed ${x.missed}`].filter(Boolean);
 // a small line chart: thin lines for single games, thick ones for the typical game, red dots for key mistakes. Tap to read a move
 function drawLines(el,o){
   const W=el.clientWidth||340,H=210,L=40,R=70,T=8,B=22,X=o.X;
@@ -518,9 +539,6 @@ function stats(){
   const pts=points,p1=x=>x.toFixed(1),pl=(n,w,ws)=>`${n} ${n===1?w:ws||w+'s'}`;
   const bars=(rows,fixed)=>{const r=rows.map(([t,L])=>({t,L,p:pts(L)})).filter(x=>x.L.length);if(!fixed)r.sort((a,b)=>b.p-a.p);const mx=Math.max(.01,...r.map(x=>x.p));
     return r.map(x=>`<button class="hb" data-set="${keepSet(x.L,x.t)}"><span>${esc(x.t)}</span><div><i style="width:${x.p/mx*100}%"></i></div><span>${x.L.length}, ${p1(x.p)} points</span></button>`).join('')};
-  const leaks=leakList(ms);
-  const tac={};for(const m of ms)for(const k of new Set(Object.values(m.motifs||{})))(tac[k]=tac[k]||[]).push(m);
-  const tacs=Object.entries(tac).sort((a,b)=>(a[0]==='other')-(b[0]==='other')||pts(b[1])-pts(a[1])).map(([k,L])=>[MOTIF[k]||k,L]);
   const high=g=>g.sum?g.sum[0]>=85:g.moments.some(m=>m.before>=85),slip=gs.filter(g=>g.res!=='Win'&&high(g)).reverse(),turn=g=>g.moments.find(m=>m.before>=85)||g.moments.filter(m=>m.before>=60).sort((a,b)=>(b.before-b.after)-(a.before-a.after))[0],sm=slip.map(turn).filter(Boolean);   // the move where it turned
   const add=(d,n)=>{const t=new Date(d+'T12:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10)},mon=d=>add(d,-((new Date(d+'T12:00Z').getUTCDay()+6)%7));
   const now=mon(iso(new Date())),weeks=[...new Set(GS.map(g=>mon(g.day)))].sort().reverse().slice(0,8);
@@ -570,13 +588,20 @@ function stats(){
   const R=radarParts(),game=g=>`${esc(fmt(g.day,{month:'short'}))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}`;
   const slipHTML=slip.length?`<h3>Slipped away in your last ${pl(gs.length,'game')}</h3>${slip.slice(0,6).map(g=>{const m=turn(g);return m?`<button class="gl" data-go="${esc(m.id)}"><span>${game(g)}</span><small>${esc(label(m,m.san))}, ${STATE(m.before)} → ${STATE(m.after)}</small></button>`:`<p class="gl"><span>${game(g)}</span><small>It slipped away in small steps</small></p>`}).join('')}${sm.length?`<button class="btn" data-set="${keepSet(sm,'Slipped away')}" style="margin-top:6px">Train ${sm.length===1?'it':'these '+sm.length}</button>`:''}`:`<p>None slipped away in your last ${pl(gs.length,'game')}.</p>`;
   const saved=gs.filter(g=>g.sum&&g.sum[1]<=15&&g.res!=='Loss').reverse(),comeHTML=saved.length?`<h3>Games you saved in your last ${pl(gs.length,'game')}</h3>${saved.slice(0,6).map(g=>`<p class="gl"><span>${game(g)}</span><small>Your lowest chance was ${g.sum[1]}%${g.link?`. <a href="${esc(g.link)}" target="_blank" rel="noopener">Open the game</a>`:''}</small></p>`).join('')}`:'';
-  const tacHTML=(leaks.length?`<h3>Your leaks</h3>${bars(leaks.map(x=>[x.t,x.L]))}<p class="key">Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p>`:'')
-    +(tacs.length?`<h3>Patterns you miss</h3>${bars(tacs,true)}<p class="key">The ones you could have played and the ones you walked into.</p>`:'');
+  const TL=(R?R.P.L:gs).filter(g=>g.tac),T=tactics(TL),tset=T.map(x=>x.M.length?keepSet(x.M,x.name):null),wide=Math.max(1,...T.map(x=>Math.max(x.me,x.opp)));
+  const trow=x=>{const s=tset[T.indexOf(x)],b=s==null?'div':'button',bar=(n,c)=>`<i class="${c}" style="width:${n/wide*100}%"></i><span>${n}</span>`;return`<${b} class="tr"${s==null?'':` data-set="${s}"`}><span><b>${x.name}</b><small>${split(x).join(', ')||'none by you'}</small></span><span class="ps">${bar(x.me,'')}${bar(x.opp,'opp')}</span></${b}>`};
+  const tlist=(h,L)=>L.length?`<h3>${h}</h3>${L.map(trow).join('')}`:'',W=worst(T),all_t=TL.flatMap(g=>g.tac),rest=me=>all_t.filter(x=>x[3]===me).length-T.reduce((s,x)=>s+(me?x.me:x.opp),0);
+  const habits=HABITS.map(k=>[NAME[k],ms.filter(m=>auto(m).includes(k))]).filter(x=>x[1].length);
+  const tacHTML=(TL.length?`<h3>By type</h3>${R?`${tacticRadar(R.P,T,tset)}${legend(R.P)}<p class="key">The grey ring is your opponents. Inside it you made more of these mistakes than they did, and outside it fewer.</p>`:''}`
+      +tlist('Improvement areas',W.filter(x=>more(x)>1))+tlist('Strengths',W.filter(x=>more(x)<-1).reverse())+tlist('About level',W.filter(x=>Math.abs(more(x))<2))
+      +`<p class="key">Blue is you and grey is your opponents. Tap a row to train those moves.${rest(1)||rest(0)?` The other ${rest(1)} of your mistakes had no such pattern, against ${rest(0)} of theirs.`:''}</p>`
+    :GS.length?'<p class="key">The types of tactics appear once GitHub has gone through your games again.</p>':'')
+    +(habits.length?`<details class="more"><summary>Other habits</summary>${bars(habits)}<p class="key">From your last ${pl(gs.length,'game')}. Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p></details>`:'');
   const last=x=>{const L=GS.filter(g=>g.site===x&&+g.me);return L.length?L[L.length-1].me:''},card=(id,t,v,sub,b)=>`<details class="card" id="c-${id}"${st.opened.has(id)?' open':''}><summary><b>${t}</b><span>${v}<small>${sub}</small></span></summary><div class="in">${b}</div></details>`;
   const area=(id,b)=>{const a=R&&R.A.find(x=>x.id===id),n={win:'Winning positions',open:'Openings',tac:'Tactics',time:'Time',come:'Comebacks'}[id];return card(id,n,a?a.show:'',a?a.sub:'',(a?a.html:'')+b)};
-  $('stats').innerHTML=`<h1>You against your opponents</h1><div class="seg ss" role="group" aria-label="Which site">${['',...SITES].map(x=>`<button data-site="${x}" aria-pressed="${(st.site||'')===x}">${x?`${x} <small>${elo(x)}</small>`:'Both'}</button>`).join('')}</div>`+(R?`<div class="row rw"><div class="seg" role="group" aria-label="What to compare"><button data-rm="30" aria-pressed="${st.rm!=='week'}">By games</button><button data-rm="week" aria-pressed="${st.rm==='week'}">By week</button></div>${st.rm==='week'?`<div class="step"><button data-rw="1" aria-label="Week before"${R.P.older?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><button data-rw="-1" aria-label="Week after"${R.P.newer?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div>`:''}</div><div>${R.svg}</div><p class="lg rg" style="justify-content:center"><span><i></i>${esc(R.P.a)}</span>${R.past?`<span><i class="past"></i>${esc(R.P.b)}</span>`:''}<span><i class="opp"></i>Opponents</span></p><p class="key">Outside the grey ring means better than the people you played. Tap a name to open its card.${R.P.note}</p>`:`<p class="key" style="margin:8px 0 16px">${GS.some(g=>g.sum)?`The radar needs 10 games${st.site?' on '+st.site:''}. You have ${GS.filter(g=>g.sum).length} so far.`:'The radar appears once GitHub has looked at every move of your games.'}</p>`)
-    +`<div style="margin-top:14px">`+card('rate','Rating',last('Chess.com')||last('Lichess'),last('Chess.com')?(last('Lichess')?`Chess.com, ${last('Lichess')} on Lichess`:'Chess.com'):'Lichess',`<svg id="rate" role="img" aria-label="Your rapid rating${st.site?' on '+st.site:' on each site'}"></svg>${st.site?'':siteGap()}<h3>Week by week</h3>${weeks.map(week).join('')}`)
-    +area('win',slipHTML)+area('open',openingsHTML())+area('tac',tacHTML)+area('time',clockHTML)+area('come',comeHTML)
+  $('stats').innerHTML=`<h1>You against your opponents</h1><div class="seg ss" role="group" aria-label="Which site">${['',...SITES].map(x=>`<button data-site="${x}" aria-pressed="${(st.site||'')===x}">${x?`${x} <small>${elo(x)}</small>`:'Both'}</button>`).join('')}</div>`+(R?`<div class="row rw"><div class="seg" role="group" aria-label="What to compare"><button data-rm="30" aria-pressed="${st.rm!=='week'}">By games</button><button data-rm="week" aria-pressed="${st.rm==='week'}">By week</button></div>${st.rm==='week'?`<div class="step"><button data-rw="1" aria-label="Week before"${R.P.older?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><button data-rw="-1" aria-label="Week after"${R.P.newer?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div>`:''}</div><div>${R.svg}</div>${legend(R.P)}<p class="key">Outside the grey ring means better than the people you played. Tap a name to open its card.${R.P.note}</p>`:`<p class="key" style="margin:8px 0 16px">${GS.some(g=>g.sum)?`The radar needs 10 games${st.site?' on '+st.site:''}. You have ${GS.filter(g=>g.sum).length} so far.`:'The radar appears once GitHub has looked at every move of your games.'}</p>`)
+    +`<div style="margin-top:14px">`+area('tac',tacHTML)+card('rate','Rating',last('Chess.com')||last('Lichess'),last('Chess.com')?(last('Lichess')?`Chess.com, ${last('Lichess')} on Lichess`:'Chess.com'):'Lichess',`<svg id="rate" role="img" aria-label="Your rapid rating${st.site?' on '+st.site:' on each site'}"></svg>${st.site?'':siteGap()}<h3>Week by week</h3>${weeks.map(week).join('')}`)
+    +area('win',slipHTML)+area('open',openingsHTML())+area('time',clockHTML)+area('come',comeHTML)
     +card('set','Settings',ghKey()?'Key saved':'','backup, update key',`<p>${cards.length} ${cards.length===1?'move':'moves'} in training, ${cards.filter(m=>st.cards[m.id].l>=5).length} remembered for 2 weeks or more.</p>
   <div class="bts" style="margin-top:14px;max-width:420px"><button class="btn" id="bk">Save backup</button><button class="btn" id="rs">Load backup</button><input type="file" id="file" accept=".json,application/json" hidden></div><p class="key" id="msg" role="status">Your training is saved only on this device.</p>
   <h3 id="keybox">Update now</h3><p>The ↻ button on Home asks GitHub to look for new games at once. It needs a GitHub key that can only run this app's update.</p>
@@ -633,7 +658,7 @@ function use(d){
 }
 // ---- home: the newest day with games. Answers stay hidden until each move has been tried
 function home(){
-  const d=days[0],G=d?gamesFor(d):[],M=d?onDay(d):[],left=M.filter(m=>isNew(m)),due=all.filter(isDue).length,top=leakList(DATA.slice(-30).flatMap(g=>g.moments))[0],bad=Object.entries(PROBLEMS);
+  const d=days[0],G=d?gamesFor(d):[],M=d?onDay(d):[],left=M.filter(m=>isNew(m)),due=all.filter(isDue).length,R=DATA.slice(-30).filter(g=>g.tac),top=worst(tactics(R))[0],bad=Object.entries(PROBLEMS);
   const now=d===iso(new Date()),pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
   $('home').innerHTML=`<div class="row"><h1>${d?esc(dayName(d)):'No games yet'}</h1><button class="ub${updating?' spin':''}" id="upd" aria-label="Look for new games now"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M15.5 2.5v3.6h-3.6"/></svg></button></div>
   ${bad.map(([x,y])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(y))}.</p>`).join('')}
@@ -641,7 +666,7 @@ function home(){
     :M.length?'<button class="btn pri" data-h="anyway">Go over the day</button><button class="btn" data-h="again">Solve them again</button>':d?'<p>No big mistakes that day.</p>':''}</div>
   <ul class="gl2">${G.map(g=>{const k=opKey(g);return`<li><b class="${g.res}">${g.res}</b><span>${g.color==='white'?'White':'Black'} vs ${esc(g.elo)}<small>${esc(g.site)}${k?', '+esc(opLabel(k).replace(', Other lines','')):''}</small></span><span class="key" style="margin:0">${g.moments.length?pl(g.moments.length,'mistake'):'Clean'}</span></li>`}).join('')}</ul>
   <div class="stack">${due?`<button class="btn" data-h="due">Train what is due (${due})</button>`:''}<button class="btn" data-h="older">Older days and openings</button></div>
-  ${top?`<div class="leak"><p class="lab">Your biggest leak</p><h2>${esc(top.t)}</h2><p>${esc(TIPS[top.k]||'')}</p><button class="btn" data-h="leak">Train it</button></div>`:''}`;
+  ${top&&top.me?`<div class="leak"><p class="lab">Your biggest leak</p><h2>${top.name}</h2><p>You ${split(top).join(' and ')} in your last ${pl(R.length,'game')}. Your opponents did ${top.opp?`so ${top.opp===1?'once':top.opp===2?'twice':top.opp+' times'}`:'not do it once'}.</p><p class="tip">${top.tip}</p><div class="bts">${top.M.length?`<button class="btn" data-h="leak">Train ${top.M.length===1?'it':'these '+top.M.length}</button>`:''}<button class="btn" data-h="types">All tactics</button></div></div>`:''}`;
   $('home').onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.h;
     if(b.id==='upd')updateNow();
     else if(a==='solve'){st.title=now?"Today's mistakes":dayName(d,true);enter('day',left);open('train')}
@@ -650,7 +675,8 @@ function home(){
     else if(a==='anyway'){pick(d);st.i=0;open('today')}
     else if(a==='due'){enter('retry');open('train')}
     else if(a==='older'){pick(days.find((x,i)=>i&&onDay(x).length)||d);st.i=0;open('today')}
-    else if(a==='leak')drill(top.L,top.t)};
+    else if(a==='leak')drill(top.M,top.name)
+    else if(a==='types'){Object.assign(st,{site:'',rm:'30',rw:0});st.opened.add('tac');open('stats');openCard('tac')}};       // the same games as here
 }
 
 // ---- train: six drills. The first two use the trainer above, the other four are quick rounds of up to 10
@@ -755,6 +781,20 @@ function radarPick(){
   const W=[...new Set(A.map(g=>monday(g.day)))].sort(),i=Math.max(0,W.length-1-st.rw),at=w=>A.filter(g=>monday(g.day)===w),L=at(W[i]),B=i?at(W[i-1]):[];
   return{L,B,a:`${weekName(W[i])} (${L.length})`,b:i?`${weekName(W[i-1])} (${B.length})`:'',now:weekName(W[i]),was:i?weekName(W[i-1]):'',name:weekName(W[i]),older:i>0,newer:i<W.length-1,note:L.length<10||i&&B.length<10?' A week with fewer than 10 games can swing a lot.':''};
 }
+// one drawing for both radars. now and past are distances from the middle, where 1 is the rim, and ring is where your opponents are
+const at=(n,i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[180+v*104*Math.cos(a),v*104*Math.sin(a)]};
+function web({id,h,cy,ring,now,past,aria,label}){
+  const n=now.length,P=(i,v)=>{const[x,y]=at(n,i,v);return[x,cy+y]},poly=a=>a.map((v,i)=>P(i,v).map(x=>x.toFixed(1)).join(',')).join(' ');
+  return`<svg class="radar" id="${id}" viewBox="0 0 360 ${h}" style="aspect-ratio:360/${h}" role="img" aria-label="${aria}">${now.map((_,i)=>{const e=P(i,1);return`<line x1="180" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="var(--line)"/>`}).join('')}<circle cx="180" cy="${cy}" r="104" fill="none" stroke="var(--line)"/><circle cx="180" cy="${cy}" r="${ring*104}" fill="none" stroke="var(--opp)" stroke-width="2"/><polygon points="${poly(now)}" fill="var(--you)" fill-opacity=".18" stroke="var(--you)" stroke-width="3" stroke-linejoin="round"/>${past?`<polygon points="${poly(past)}" fill="none" stroke="var(--you)" stroke-width="2" stroke-dasharray="5 5" stroke-linejoin="round"/>`:''}${now.map((v,i)=>{const q=P(i,v);return`<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--you)" stroke="var(--bg)" stroke-width="2"/>`}).join('')}${now.map((_,i)=>label(i,...P(i,1))).join('')}</svg>`;
+}
+const legend=R=>`<p class="lg rg" style="justify-content:center"><span><i></i>${esc(R.a)}</span>${R.b&&R.B.length?`<span><i class="past"></i>${esc(R.b)}</span>`:''}<span><i class="opp"></i>Opponents</span></p>`;
+// the tactic radar. The ring means you made as many of these mistakes as your opponents, and the furthest point is the biggest difference
+function tacticRadar(P,T,set){
+  const gap=L=>tactics(L).map(x=>-more(x)/L.length),was=P.B.filter(g=>g.tac),A=gap(P.L.filter(g=>g.tac)),B=was.length?gap(was):null,top=Math.max(4/30,...[...A,...(B||[])].map(Math.abs)),far=a=>a.map(v=>.5+.43*v/top);
+  return web({id:'tacs',h:300,cy:152,ring:.5,now:far(A),past:B&&far(B),aria:'Eight types of tactics, you now and before against your opponents. The lists below have the numbers.',
+    label:(i,x,y)=>{const side=[0,1,1,1,0,-1,-1,-1][i],w=T[i].short.split(' '),two=side&&w.length>1,X=side?x+side*7:180,Y=y+[-10,-10,5,8,22,8,5,-10][i]-(two&&i!==3&&i!==5?8:0),a=['end','middle','start'][side+1];
+      return`<g${set[i]==null?'':` data-set="${set[i]}" style="cursor:pointer"`}><rect x="${side>0?X-6:side?X-90:110}" y="${Y-18}" width="${side?96:140}" height="${two?42:30}" fill="transparent"/>${(two?[w[0],w.slice(1).join(' ')]:[T[i].short]).map((s,k)=>`<text x="${X}" y="${Y+k*16}" text-anchor="${a}">${s}</text>`).join('')}</g>`}});
+}
 function radarParts(){
   const P=radarPick();if(!P)return null;const {L,B}=P;
   const calc=L=>{const hi=L.filter(g=>g.sum[0]>=85),lo=L.filter(g=>g.sum[1]<=15),av=f=>L.reduce((t,g)=>t+f(g),0)/L.length,w=L.map(g=>g.w10).filter(x=>x!=null);let a=0,t=0;
@@ -764,9 +804,8 @@ function radarParts(){
   const now=calc(L),past=B.length?calc(B):null,none=x=>Array.isArray(x)&&!x[1],val=x=>Array.isArray(x)?(x[1]?100*x[0]/x[1]:0):x;
   const score=(k,s)=>{const [a,b]=s[k].map(val);return s[k].some(none)?50:a+b?100*(k==='tac'?b:a)/(a+b):50};
   const NM=[['win','Winning positions','How often a winning position, 85% or more, became a win.'],['open','Openings','Your chances after move 10. Level is 50%.'],['tac','Tactics','Mistakes a game that cost 10 points of win chance or more. Fewer is better.'],['time','Time','How often you had more time left than your opponent.'],['come','Comebacks','How often a lost position, 15% or less, was saved with a draw or a win.']];
-  const W=360,H=318,cx=180,cy=164,rad=104,mx=75,pt=(i,v)=>{const t=-Math.PI/2+i*2*Math.PI/5,r=Math.min(v,mx)/mx*rad;return[cx+r*Math.cos(t),cy+r*Math.sin(t)]},poly=s=>NM.map((n,i)=>pt(i,score(n[0],s)).map(x=>x.toFixed(1)).join(',')).join(' ');
-  const lab=(n,i)=>{const e=pt(i,mx),x=[cx,W-2,e[0]+6,e[0]-6,2][i],y=[e[1]-12,e[1]-16,e[1]+20,e[1]+20,e[1]-16][i];return`<g data-open="${n[0]}" style="cursor:pointer"><rect x="${[cx-70,W-90,e[0]-40,e[0]-50,0][i]}" y="${y-24}" width="${i?90:140}" height="36" fill="transparent"/><text x="${x}" y="${y}" text-anchor="${['middle','end','middle','middle','start'][i]}">${n[1]}</text></g>`};
-  const svg=`<svg id="radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="Five areas, you now and before against your opponents. The cards below have the numbers.">${NM.map((n,i)=>{const e=pt(i,mx);return`<line x1="${cx}" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="var(--line)"/>`}).join('')}<circle cx="${cx}" cy="${cy}" r="${rad}" fill="none" stroke="var(--line)"/><circle cx="${cx}" cy="${cy}" r="${50/mx*rad}" fill="none" stroke="var(--opp)" stroke-width="2"/><polygon points="${poly(now)}" fill="var(--you)" fill-opacity=".18" stroke="var(--you)" stroke-width="3" stroke-linejoin="round"/>${past?`<polygon points="${poly(past)}" fill="none" stroke="var(--you)" stroke-width="2" stroke-dasharray="5 5" stroke-linejoin="round"/>`:''}${NM.map((n,i)=>{const q=pt(i,score(n[0],now));return`<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--you)" stroke="var(--bg)" stroke-width="2"/>`}).join('')}${NM.map(lab).join('')}</svg>`;
+  const lab=(i,x,y)=>{const n=NM[i],X=[180,358,x+6,x-6,2][i],Y=[y-12,y-16,y+20,y+20,y-16][i];return`<g data-open="${n[0]}" style="cursor:pointer"><rect x="${[110,270,x-40,x-50,0][i]}" y="${Y-24}" width="${i?90:140}" height="36" fill="transparent"/><text x="${X}" y="${Y}" text-anchor="${['middle','end','middle','middle','start'][i]}">${n[1]}</text></g>`},far=s=>NM.map(n=>Math.min(score(n[0],s),75)/75);
+  const svg=web({id:'radar',h:318,cy:164,ring:50/75,now:far(now),past:past&&far(past),label:lab,aria:'Five areas, you now and before against your opponents. The cards below have the numbers.'});
   return{svg,P,past:!!past,A:NM.map(([id,name,help])=>{
     const n=now[id][0],o=now[id][1],p=past&&past[id][0],num=x=>none(x)?'–':id==='tac'?val(x).toFixed(1):Math.round(val(x))+'%',txt=x=>num(x)+(Array.isArray(x)?` (${x[0]}/${x[1]})`:''),m=id==='tac'?Math.max(val(n),val(o),past?val(p):0,.1)*1.1:100;
     const bar=(t,x,c)=>`<div class="cb"><span>${t}</span><div><i class="${c}" style="width:${Math.min(100,val(x)/m*100)}%"></i></div><span>${txt(x)}</span></div>`;

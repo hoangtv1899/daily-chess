@@ -16,11 +16,11 @@ import chess.engine
 import chess.pgn
 
 from download import HERE, NEW, VERSION, load_data, save_data
+from tactics import VALUE, pattern
 
 MIN_DROP = 10      # a mistake costs at least this many points of win chance
 CALM = 3           # calm moves in a row that separate one event from the next
 DEPTH, DEEP = 16, 18
-VALUE = {1: 1, 2: 3, 3: 3, 4: 5, 5: 9, 6: 0}
 NAME = {1: 'pawn', 2: 'knight', 3: 'bishop', 4: 'rook', 5: 'queen'}
 COUNT = {1: 'a', 2: 'two', 3: 'three', 4: 'four'}
 EXTRA = 2          # at most this many more moves after the first one
@@ -233,103 +233,75 @@ def tags_of(eng, b, m):
     return [k for k in ORDER if k in t]
 
 
-def mate_threat(bd):
-    """True when the side that just moved would mate next move if the other side passed."""
-    if bd.is_check():
-        return False
-    n = bd.copy(stack=False)
-    n.push(chess.Move.null())
-    for mv in n.legal_moves:
-        n.push(mv)
-        mate = n.is_checkmate()
-        n.pop()
-        if mate:
-            return True
-    return False
+def tactic(b, line, mate):
+    """(size, type) of the tactic the side to move has in this line, or None when it wins nothing."""
+    k = pattern(b, line, mate)
+    if k in ('mate', 'backrank'):
+        return 100, k
+    points = material(b, line, b.turn)[0]
+    return (points, k) if points >= 1 or k == 'promotion' and points >= 0 else None
 
 
-def motif(b, line, mating=False):
-    """The pattern behind a tactic for the side to move in b, as keys of MOTIF in docs/index.html."""
-    boards, x = [], b.copy(stack=False)
-    for mv in line[:8]:
-        if mv not in x.legal_moves:
-            break
-        boards.append(x.copy(stack=False))
+def main_tactic(gave, had):
+    """[type, 0 or 1]: 0 for a tactic the move allowed, 1 for a tactic of your own that it missed. A type with a name goes
+    before 'other', then the bigger one counts. [] for a mistake without a tactic."""
+    both = [(t[1] == 'other', -t[0], missed, t[1]) for missed, t in enumerate((gave, had)) if t]
+    return [min(both)[3], min(both)[2]] if both else []
+
+
+def tactic_of(b, m, best, reply):
+    """The tactic behind a key mistake, from the best line and the reply to your move."""
+    a = b.copy(stack=False)
+    a.push(chess.Move.from_uci(m['uci']))
+    if a.is_stalemate():
+        return ['stalemate', 0]
+    return main_tactic(tactic(a, reply, bool(re.search(r'allows (mate|a forced mate)', m['why']))),
+                       tactic(b, best, bool(re.search(r'forces mate|is checkmate', m['why']))))
+
+
+def longer(eng, b, line):
+    """The moves of a stored line and what follows, because the capture that decides can come right after its last move."""
+    moves, x = [chess.Move.from_uci(t.split(' ')[1]) for t in line], b.copy()
+    for mv in moves:
         x.push(mv)
-    moves, att = line[:len(boards)], b.turn
-    them = not att
-    if x.is_checkmate() and x.turn == them:
-        k = x.king(them)
-        rank = chess.square_rank(k)
-        if rank == (0 if them == chess.WHITE else 7) and all(
-                x.piece_type_at(s) in (chess.ROOK, chess.QUEEN) and chess.square_rank(s) == rank for s in x.checkers()):
-            return 'backrank'
-        return 'mate'
-    if mating:
-        return 'mate'
-    if any(mv.promotion for mv in moves[::2]):
-        return 'promotion'
-    taken = lambda j: moves[j].to_square if j < len(moves) and boards[j].is_capture(moves[j]) else None
-    loose = lambda bd, s: len(bd.attackers(att, s)) > len(bd.attackers(them, s))      # attacked more than defended
-    sliders = lambda bd: bd.pieces(chess.BISHOP, att) | bd.pieces(chess.ROOK, att) | bd.pieces(chess.QUEEN, att)
-    for i in range(0, len(moves), 2):
-        mv, pre = moves[i], boards[i]
-        post = boards[i + 1] if i + 1 < len(boards) else x
-        won = {s for s in (taken(i + 2), taken(i + 4)) if s is not None and post.color_at(s) == them}   # taken with the next two moves
-        piece = post.piece_at(mv.to_square)
-        if post.is_check() and mv.to_square not in post.checkers():
-            return 'discovered'
-        hits = {s for s in post.attacks(mv.to_square) if post.color_at(s) == them and post.piece_type_at(s) != chess.PAWN
-                and (post.piece_type_at(s) == chess.KING or VALUE[post.piece_type_at(s)] > VALUE[piece.piece_type]
-                     or loose(post, s))}
-        if len(hits) + mate_threat(post) >= 2 and won & hits:                # a fork, or an attack plus a mate threat
-            return 'fork'
-        if (piece.piece_type in (chess.BISHOP, chess.ROOK, chess.QUEEN) and taken(i + 2) is not None
-                and moves[i + 2].from_square == mv.to_square
-                and any(post.color_at(v) == them and post.piece_type_at(v) in (chess.KING, chess.QUEEN, chess.ROOK)
-                        for v in chess.SquareSet(chess.between(mv.to_square, moves[i + 2].to_square)))):
-            return 'skewer'
-        if any(post.is_pinned(them, s) for s in won) or (pre.is_capture(mv) and pre.is_pinned(them, mv.to_square)):
-            return 'pin'
-        if any(mv.from_square in chess.SquareSet(chess.between(p, s)) and s in post.attacks(p)
-               for s in won for p in sliders(post) if p != mv.to_square):
-            return 'discovered'
-        if i == 0 and pre.is_capture(mv) and not pre.is_en_passant(mv) and (
-                loose(pre, mv.to_square)
-                or VALUE[pre.piece_type_at(mv.to_square)] > VALUE[pre.piece_type_at(mv.from_square)]):
-            return 'hanging'
-    return 'other'
+    return moves + ([] if x.is_game_over() else eng.analyse(x, upto(DEPTH)).get('pv', []))
 
 
-def motifs_of(b, m):
-    """{'yours': pattern} for a tactic you missed, {'theirs': pattern} for one your move allowed."""
-    uci = lambda L: [chess.Move.from_uci(x.split(' ')[1]) for x in L]
-    out = {}
-    if 'mine' in m['tags']:
-        out['yours'] = motif(b, uci(m['better']), bool(re.search(r'forces mate|is checkmate', m['why'])))
-    if set(m['tags']) & {'threat', 'reply', 'calc'}:
-        if ' is stalemate' in m['why']:
-            out['theirs'] = 'stalemate'
+def mistakes(rows, moments):
+    """[type, allowed 0 or missed 1, cost, yours 1 or your opponent's 0] for every move that cost 10 points or more, for the
+    tactic radar. The type is '' for a mistake without a tactic. A key mistake keeps the type from its closer look."""
+    own, out = {m['ply']: m for m in moments}, []
+    cost = lambda r: (r['before'] - r['after']) * (1 if r['mine'] else -1)
+    # when even the best move costs that much, the engine changed its mind, so that move and the one before it were no mistakes
+    unsure = {r['ply'] - k for r in rows if r['move'] == r['best'] and cost(r) >= MIN_DROP for k in (0, 1)}
+    for i, r in enumerate(rows):
+        m = own.get(r['ply'])
+        if m:
+            t, c = m['tac'], m['before'] - m['after']
+        elif cost(r) < MIN_DROP or r['ply'] in unsure:
+            continue
         else:
-            a = b.copy(stack=False)
-            a.push(chess.Move.from_uci(m['uci']))
-            out['theirs'] = motif(a, uci(m['yours'][1:]), bool(re.search(r'allows (mate|a forced mate)', m['why'])))
+            a = r['board'].copy(stack=False)
+            a.push(r['move'])
+            t = main_tactic(tactic(a, r['line'], r['after'] == (0 if r['mine'] else 100)),
+                            tactic(r['board'], rows[i - 1]['line'] if i else [], r['before'] == (100 if r['mine'] else 0)))
+            c = round(cost(r))
+        out.append([t[0] if t else '', t[1] if t else 0, c, int(r['mine'])])
     return out
 
 
 def clamp_of(b, m):
     """Which letters of the CLAMP check (Checks, Loose pieces, Alignments, Mobility, Passed pawns) would have caught
     the tactic, each with a detail: {'side': 'theirs' for one you walked into or 'yours' for one you missed, 'c': [...]}."""
-    mo = m.get('motifs') or {}
-    side = 'theirs' if 'theirs' in mo else 'yours' if 'yours' in mo else None
-    if not side:
+    if not m['tac']:
         return {}
+    kind, side = m['tac'][0], 'yours' if m['tac'][1] else 'theirs'
     mv = chess.Move.from_uci(m['uci'])
     start = b.copy(stack=False)
     if side == 'theirs':
         start.push(mv)
     att, x, check, loose, pawn = start.turn, start.copy(stack=False), None, None, None
-    mating, last, worth = mo[side] in ('mate', 'backrank'), None, 0
+    mating, last, worth = kind in ('mate', 'backrank'), None, 0
     for i, t in enumerate(m['yours'][1:] if side == 'theirs' else m['better']):
         san, u = t.split(' ')
         u = chess.Move.from_uci(u)
@@ -354,11 +326,11 @@ def clamp_of(b, m):
     out = [['C'] + check] if check else []
     if loose:
         out.append(['L'] + loose)
-    if mo[side] in ('pin', 'skewer', 'discovered'):
-        out.append(['A', mo[side]])
-    if mo[side] in ('backrank', 'stalemate'):
-        out.append(['M', mo[side]])
-    if pawn or mo[side] == 'promotion':
+    if kind in ('pin', 'skewer', 'discovered'):
+        out.append(['A', kind])
+    if kind in ('backrank', 'stalemate', 'trapped'):
+        out.append(['M', kind])
+    if pawn or kind == 'promotion':
         out.append(['P', pawn or ''])
     return {'side': side, 'c': out} if out else {}
 
@@ -426,17 +398,16 @@ def moment(eng, row):
          'accept': [i['pv'][0].uci() for i in infos if before - win_chance(i['score'], me) <= near and i['pv'][0] != mv],
          'legal': [x.uci() for x in b.legal_moves], 'better': line(pv), 'yours': line([mv] + ref)}
     m['tags'] = tags_of(eng, b, m)
-    m['motifs'] = motifs_of(b, m)
+    m['tac'] = tactic_of(b, m, pv, ref)
     m['clamp'] = clamp_of(b, m)
     m['hold'] = holding(eng, b, pv[0])
     return m
 
 
-def summary(rows):
+def summary(rows, tac):
     """[your highest win chance, your lowest, your 10+ point mistakes, your opponent's], for the Stats tab."""
     w = [rows[0]['before']] + [r['after'] for r in rows]
-    big = lambda mine: sum(r['mine'] == mine and (r['before'] - r['after']) * (1 if mine else -1) >= MIN_DROP for r in rows)
-    return [round(max(w)), round(min(w)), big(True), big(False)]
+    return [round(max(w)), round(min(w)), sum(t[3] == 1 for t in tac), sum(t[3] == 0 for t in tac)]
 
 
 def every(eng, b):
@@ -621,6 +592,7 @@ def analyse_game(eng, item, cfg, zone):
     for m in found:
         m['id'] = f"{item['id']}-{m['ply']}"
     found.sort(key=lambda m: m['ply'])
+    tac = mistakes(rows, found)
     link = h.get('Link') or h.get('Site', '')
     local = start.astimezone(zone)
     res = 'Draw' if h['Result'] == '1/2-1/2' else 'Win' if (h['Result'] == '1-0') == white else 'Loss'
@@ -630,7 +602,7 @@ def analyse_game(eng, item, cfg, zone):
             'me': h.get('WhiteElo' if white else 'BlackElo', '?'), 'clocks': clocks(game, white),
             'opening': opening_of(game), 'w10': round(rows[19]['after']) if len(rows) >= 20 else None,
             'link': link if link.startswith(('https://lichess.org/', 'https://www.chess.com/')) else '',
-            'sum': summary(rows), **drills(eng, rows, item['id'], found), 'moments': found}
+            'sum': summary(rows, tac), 'tac': tac, **drills(eng, rows, item['id'], found), 'moments': found}
 
 
 def ready():
@@ -649,12 +621,13 @@ def take_ready(g, r):
         return False
     for m in g['moments']:
         m.update(r['moments'][m['id']])
-    g.update({k: r[k] for k in ('sum', 'calm', 'long', 'safe', 'spot')}, v=VERSION)
+        m.pop('motifs', None)
+    g.update({k: x for k, x in r.items() if k != 'moments'}, v=VERSION)
     return True
 
 
 def upgrade(eng, item, g, recent):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, tactics, rating, all clocks, CLAMP, opening, the summary, drill positions and how many moves were fine) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine and the tactic behind every mistake) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -668,8 +641,9 @@ def upgrade(eng, item, g, recent):
                 m['kind'] = kind_of(m['why'])
             if 'tags' not in m:
                 m['tags'] = tags_of(eng, board.copy(), m)
-            if 'motifs' not in m:
-                m['motifs'] = motifs_of(board.copy(), m)
+            if 'tac' not in m:
+                m['tac'] = tactic_of(board, m, longer(eng, board, m['better']), longer(eng, board, m['yours'])[1:])
+                m.pop('motifs', None)                        # an older version sorted them another way
             m['clamp'] = clamp_of(board.copy(), m)
             if 'hold' not in m:
                 m['hold'] = holding(eng, board.copy(), chess.Move.from_uci(m['best']))
@@ -683,10 +657,13 @@ def upgrade(eng, item, g, recent):
         g['w10'] = after_ten(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK)
     if 'clocks' not in g:
         g['clocks'] = clocks(game, g['color'] == 'white')
-    if 'sum' not in g or recent:
+    drill = recent and 'calm' not in g
+    if 'tac' not in g or drill:
         rows = play_through(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK, g['base'], g['inc'])
-        g['sum'] = summary(rows)
-        if recent:
+        g['tac'] = mistakes(rows, g['moments'])
+        new = summary(rows, g['tac'])
+        g['sum'] = g.get('sum', new)[:2] + new[2:]           # another look at the game must not change if you were winning
+        if drill:
             g.update(drills(eng, rows, g['id'], g['moments']))
     g['v'] = VERSION
 
