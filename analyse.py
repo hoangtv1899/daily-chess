@@ -267,9 +267,15 @@ def longer(eng, b, line):
     return moves + ([] if x.is_game_over() else eng.analyse(x, upto(DEPTH)).get('pv', []))
 
 
+def phase(b):
+    """0 for the opening, which is the first 10 moves, 2 for an endgame, where at most 6 pieces are left besides kings and
+    pawns, and 1 for everything between. The page works it out the same way for the key mistakes."""
+    return 0 if b.fullmove_number <= 10 else 1 if chess.popcount(b.occupied & ~b.pawns & ~b.kings) > 6 else 2
+
+
 def mistakes(rows, moments):
-    """[type, allowed 0 or missed 1, cost, yours 1 or your opponent's 0] for every move that cost 10 points or more, for the
-    tactic radar. The type is '' for a mistake without a tactic. A key mistake keeps the type from its closer look."""
+    """[type, allowed 0 or missed 1, cost, yours 1 or your opponent's 0, phase of the game] for every move that cost 10 points
+    or more, for the tactic radar. The type is '' for a mistake without a tactic. A key mistake keeps the type from its closer look."""
     own, out = {m['ply']: m for m in moments}, []
     cost = lambda r: (r['before'] - r['after']) * (1 if r['mine'] else -1)
     # when even the best move costs that much, the engine changed its mind, so that move and the one before it were no mistakes
@@ -286,7 +292,7 @@ def mistakes(rows, moments):
             t = main_tactic(tactic(a, r['line'], r['after'] == (0 if r['mine'] else 100)),
                             tactic(r['board'], rows[i - 1]['line'] if i else [], r['before'] == (100 if r['mine'] else 0)))
             c = round(cost(r))
-        out.append([t[0] if t else '', t[1] if t else 0, c, int(r['mine'])])
+        out.append([t[0] if t else '', t[1] if t else 0, c, int(r['mine']), phase(r['board'])])
     return out
 
 
@@ -627,7 +633,7 @@ def take_ready(g, r):
 
 
 def upgrade(eng, item, g, recent):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine and the tactic behind every mistake) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine, the tactic behind every mistake and the phase of the game it was in) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -658,7 +664,7 @@ def upgrade(eng, item, g, recent):
     if 'clocks' not in g:
         g['clocks'] = clocks(game, g['color'] == 'white')
     drill = recent and 'calm' not in g
-    if 'tac' not in g or drill:
+    if any(len(t) < 5 for t in g.get('tac', [[]])) or drill:       # none yet, or without the phase
         rows = play_through(eng, game, chess.WHITE if g['color'] == 'white' else chess.BLACK, g['base'], g['inc'])
         g['tac'] = mistakes(rows, g['moments'])
         new = summary(rows, g['tac'])

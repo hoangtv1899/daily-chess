@@ -48,7 +48,7 @@ select.date option{background:var(--bg);color:var(--ink);font-size:16px}
 .step button:disabled{opacity:.28;cursor:default}
 .gm{display:flex;min-height:1.4em;justify-content:space-between;gap:12px;color:var(--soft);font-size:14px}
 .gm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gm a{white-space:nowrap}
+.gm a{white-space:nowrap;flex:none}
 .stage{container-type:size;display:grid;place-items:center}
 .board{width:min(100cqw,100cqh);aspect-ratio:1;position:relative;display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));user-select:none;-webkit-user-select:none;touch-action:manipulation}
 .sq{position:relative;border:0;padding:0;margin:0;border-radius:0;background:var(--sql)}
@@ -236,6 +236,7 @@ summary small{display:block;font-size:13px;color:var(--soft)}
 .tr b{display:block;font-size:16px;font-weight:600;line-height:1.2}.tr small{font-size:13px;color:var(--soft)}
 .ps{display:grid;grid-template-columns:minmax(0,1fr) 20px;gap:3px 8px;align-items:center;font-size:13px;line-height:1.1;font-variant-numeric:tabular-nums}
 .ps i{height:9px;border-radius:2px;background:var(--you)}.ps .opp{background:var(--opp)}
+.key+.tr{margin-top:12px}#tacs{margin-top:12px;overflow:visible}
 .tip{font-size:15px;color:var(--soft)}
 .cb{display:grid;grid-template-columns:92px minmax(0,1fr) 96px;gap:10px;align-items:center;font-size:14px;min-height:30px}
 .cb div{background:var(--tint);height:16px;border-radius:3px;overflow:hidden}
@@ -292,19 +293,23 @@ const HABITS=['threat','calc','plan','trade','greedy','passive','book'];      //
 // The tactic behind a mistake is m.tac=[type,0 or 1]: 0 for one you allowed, 1 for one you missed yourself. In the review it is called:
 const SAY={fork:['Missed their fork','Missed my fork'],pin:['Missed their pin','Missed my pin'],skewer:['Missed their skewer','Missed my skewer'],discovered:['Missed their discovered attack','Missed my discovered attack'],mate:['Allowed mate','Missed mate'],backrank:['Allowed a back-rank mate','Missed a back-rank mate'],king:['Missed their king attack','Missed my king attack'],hanging:['Left a piece hanging','Missed a hanging piece'],trapped:['Got a piece trapped','Missed trapping a piece'],pawn:['Left a pawn loose','Missed a loose pawn'],promotion:['Let a pawn run','Missed my passed pawn'],defender:['Lost a defender','Missed taking a defender'],stalemate:['Allowed stalemate','']};
 const named=m=>m.tac&&(SAY[m.tac[0]]||[])[m.tac[1]]||'';
-// In Stats and on Home the types make eight groups, clockwise on the tactic radar: name, short name, types, tip
-const TYPES=[['King attacks','King attacks',['mate','backrank','king'],'Look at every check first, the ones they have after your move and the ones you have.'],
-  ['Discovered attacks','Discovered attacks',['discovered'],'When pieces stand in one line, ask what opens up if the front one moves.'],
-  ['Forks','Forks',['fork'],'Before you move, look for squares where one piece hits two things, theirs first and then yours.'],
-  ['Hanging pieces','Hanging pieces',['hanging','trapped'],'Before you let go of a piece, check what is no longer protected.'],
-  ['Loose pawns','Loose pawns',['pawn'],'After each move, check which pawns nobody protects, yours and theirs.'],
-  ['Passed pawns','Passed pawns',['promotion'],'When a pawn has a free road, count its moves to the last rank before anything else.'],
-  ['Pins and skewers','Pins',['pin','skewer'],'Look for two pieces on one line. Can a bishop, rook or queen use it?'],
-  ['Removing the defender','Defenders',['defender'],'Ask what each piece protects, and what falls if it is taken or chased away.']];
+// The tactic radar in Stats takes its fields from here, clockwise: name, what belongs to it (types, or a phase of the game as a
+// number), a tip for Home, what the field means when it is no tactic, and a shorter name for the drawing
+const TYPES=[['Opening',[0],'','moves 1 to 10'],['Middlegame',[1],'','after move 10'],['Endgame',[2],'','6 pieces or fewer'],['Strategy',[''],'','no tactic behind it'],
+  ['Discovered attacks',['discovered'],'When pieces stand in one line, ask what opens up if the front one moves.'],
+  ['Forks',['fork'],'Before you move, look for squares where one piece hits two things, theirs first and then yours.'],
+  ['Hanging pieces',['hanging'],'Before you let go of a piece, check what is no longer protected.'],
+  ['King attacks',['mate','backrank','king'],'Look at every check first, the ones they have after your move and the ones you have.'],
+  ['Loose pawns',['pawn'],'After each move, check which pawns nobody protects, yours and theirs.'],
+  ['Passed pawns',['promotion'],'When a pawn has a free road, count its moves to the last rank before anything else.'],
+  ['Pins',['pin'],'Look for two pieces on one line. Can a bishop, rook or queen pin the front one?'],
+  ['Removing the defender',['defender'],'Ask what each piece protects, and what falls if it is taken or chased away.','','Defenders'],
+  ['Skewers',['skewer'],'When a big piece has to move, look at what stands behind it on the same line.'],
+  ['Trapped pieces',['trapped'],'Before you send a piece forward, count the squares it can go back to.']];
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const V=11;                                                        // VERSION in download.py when this page was made
+const V=12;                                                        // VERSION in download.py when this page was made
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
@@ -507,11 +512,22 @@ function openingsHTML(){
 }
 function drill(L,title){st.title=title||'Practice';enter('set',L,true);open('train')}
 const points=L=>L.reduce((t,m)=>t+m.before-m.after,0)/100;
-// the eight types in these games: how often you allowed or missed one, how often your opponents did, and your key mistakes of that type
-function tactics(L){return TYPES.map(([name,short,keys,tip])=>{
-  const T=L.flatMap(g=>(g.tac||[]).filter(x=>keys.includes(x[0]))),me=T.filter(x=>x[3]),missed=me.filter(x=>x[1]).length;
-  return{name,short,tip,missed,allowed:me.length-missed,me:me.length,opp:T.length-me.length,cost:me.reduce((s,x)=>s+x[2],0),M:L.flatMap(g=>g.moments).filter(m=>m.tac&&keys.includes(m.tac[0]))}})}
-const more=x=>x.me-x.opp,worst=T=>T.filter(x=>x.me||x.opp).sort((a,b)=>more(b)-more(a)||b.cost-a.cost);   // first the type you got wrong more often than they did
+// every field in these games: how often you allowed or missed it, how often your opponents did, and your key mistakes that belong to it
+const phaseOf=m=>m.no<11?0:m.fen.split(' ')[0].replace(/[^qrbn]/gi,'').length>6?1:2;      // as in analyse.py
+function tactics(L){L=L.filter(g=>g.tac);return TYPES.map(([name,keys,tip,note,short=name])=>{
+  const has=(type,phase)=>keys.includes(type)||keys.includes(phase),T=L.flatMap(g=>g.tac.filter(x=>has(x[0],x[4]))),me=T.filter(x=>x[3]),missed=me.filter(x=>x[1]).length;
+  return{name,short,tip,note,missed,allowed:me.length-missed,me:me.length,opp:T.length-me.length,cost:me.reduce((s,x)=>s+x[2],0),M:L.flatMap(g=>g.moments).filter(m=>has(m.tac[0]||'',phaseOf(m)))}})}
+const gap=x=>(x.me-x.opp)/Math.sqrt(x.me+x.opp+10);        // how clear the difference is. 6 against 2 says more than 56 against 52
+// The fields change with the games, as on Lichess: the ones that came up most, the ones you got wrong more often than your
+// opponents did (weak) or less often (strong). Each has to come up 3 times, yours and theirs together. A radar needs three
+// fields, so with fewer weak or strong ones those where you are level with your opponents fill it up
+const VIEWS=[['','All'],['weak','Improvement areas'],['strong','Strengths']];
+function fields(T,view){
+  const L=T.filter(x=>x.me+x.opp>2),first=f=>L.sort((a,b)=>f(b)-f(a)||b.cost-a.cost);
+  if(!view)return first(x=>x.me+x.opp).slice(0,9);
+  const s=view==='weak'?1:-1,A=first(x=>s*gap(x)),n=A.filter(x=>s*gap(x)>0).length;
+  return n>2?A.slice(0,Math.min(n,8)):A.filter(x=>s*gap(x)>=0);
+}
 const split=x=>[x.allowed&&`allowed ${x.allowed}`,x.missed&&`missed ${x.missed}`].filter(Boolean);
 // a small line chart: thin lines for single games, thick ones for the typical game, red dots for key mistakes. Tap to read a move
 function drawLines(el,o){
@@ -588,15 +604,16 @@ function stats(){
   const R=radarParts(),game=g=>`${esc(fmt(g.day,{month:'short'}))}, ${esc(g.res.toLowerCase())} vs ${esc(g.elo)} on ${esc(g.site)}`;
   const slipHTML=slip.length?`<h3>Slipped away in your last ${pl(gs.length,'game')}</h3>${slip.slice(0,6).map(g=>{const m=turn(g);return m?`<button class="gl" data-go="${esc(m.id)}"><span>${game(g)}</span><small>${esc(label(m,m.san))}, ${STATE(m.before)} → ${STATE(m.after)}</small></button>`:`<p class="gl"><span>${game(g)}</span><small>It slipped away in small steps</small></p>`}).join('')}${sm.length?`<button class="btn" data-set="${keepSet(sm,'Slipped away')}" style="margin-top:6px">Train ${sm.length===1?'it':'these '+sm.length}</button>`:''}`:`<p>None slipped away in your last ${pl(gs.length,'game')}.</p>`;
   const saved=gs.filter(g=>g.sum&&g.sum[1]<=15&&g.res!=='Loss').reverse(),comeHTML=saved.length?`<h3>Games you saved in your last ${pl(gs.length,'game')}</h3>${saved.slice(0,6).map(g=>`<p class="gl"><span>${game(g)}</span><small>Your lowest chance was ${g.sum[1]}%${g.link?`. <a href="${esc(g.link)}" target="_blank" rel="noopener">Open the game</a>`:''}</small></p>`).join('')}`:'';
-  const TL=(R?R.P.L:gs).filter(g=>g.tac),T=tactics(TL),tset=T.map(x=>x.M.length?keepSet(x.M,x.name):null),wide=Math.max(1,...T.map(x=>Math.max(x.me,x.opp)));
-  const trow=x=>{const s=tset[T.indexOf(x)],b=s==null?'div':'button',bar=(n,c)=>`<i class="${c}" style="width:${n/wide*100}%"></i><span>${n}</span>`;return`<${b} class="tr"${s==null?'':` data-set="${s}"`}><span><b>${x.name}</b><small>${split(x).join(', ')||'none by you'}</small></span><span class="ps">${bar(x.me,'')}${bar(x.opp,'opp')}</span></${b}>`};
-  const tlist=(h,L)=>L.length?`<h3>${h}</h3>${L.map(trow).join('')}`:'',W=worst(T),all_t=TL.flatMap(g=>g.tac),rest=me=>all_t.filter(x=>x[3]===me).length-T.reduce((s,x)=>s+(me?x.me:x.opp),0);
+  const TL=(R?R.P.L:gs).filter(g=>g.tac),T=tactics(TL),tset=T.map(x=>x.M.length?keepSet(x.M,x.name):null),view=st.tv||'',F=fields(T,view),other=me=>TL.flatMap(g=>g.tac).filter(x=>x[0]==='other'&&x[3]===me).length;
+  // every row has its own scale, because a phase of the game has ten times as many mistakes as a pin
+  const trow=x=>{const s=tset[T.indexOf(x)],b=s==null?'div':'button',bar=(n,c)=>`<i class="${c}" style="width:${n/Math.max(x.me,x.opp)*100}%"></i><span>${n}</span>`;return`<${b} class="tr"${s==null?'':` data-set="${s}"`}><span><b>${x.name}</b><small>${x.note||split(x).join(', ')||'none by you'}</small></span><span class="ps">${bar(x.me,'')}${bar(x.opp,'opp')}</span></${b}>`};
+  const drawn=R&&F.length>2,level=F.some(x=>!gap(x)),than=view==='weak'?(level?'at least as often as':'more often than'):level?'no more often than':'less often than',how=(drawn?'':'Blue is you and grey is your opponents. ')+'Tap a row to train those moves.';
   const habits=HABITS.map(k=>[NAME[k],ms.filter(m=>auto(m).includes(k))]).filter(x=>x[1].length);
-  const tacHTML=(TL.length?`<h3>By type</h3>${R?`${tacticRadar(R.P,T,tset)}${legend(R.P)}<p class="key">The grey ring is your opponents. Inside it you made more of these mistakes than they did, and outside it fewer.</p>`:''}`
-      +tlist('Improvement areas',W.filter(x=>more(x)>1))+tlist('Strengths',W.filter(x=>more(x)<-1).reverse())+tlist('About level',W.filter(x=>Math.abs(more(x))<2))
-      +`<p class="key">Blue is you and grey is your opponents. Tap a row to train those moves.${rest(1)||rest(0)?` The other ${rest(1)} of your mistakes had no such pattern, against ${rest(0)} of theirs.`:''}</p>`
-    :GS.length?'<p class="key">The types of tactics appear once GitHub has gone through your games again.</p>':'')
-    +(habits.length?`<details class="more"><summary>Other habits</summary>${bars(habits)}<p class="key">From your last ${pl(gs.length,'game')}. Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p></details>`:'');
+  const tacHTML=TL.length?`<div class="seg ss" role="group" aria-label="Which types">${VIEWS.map(([k,n])=>`<button data-tv="${k}" aria-pressed="${view===k}">${n}</button>`).join('')}</div>${drawn?tacticRadar(R.P,T,F,tset)+legend(R.P):''}`
+      +(view?`<p class="key">${F.length?`You got these wrong ${than} your opponents, the clearest difference first. ${how}${drawn||!R?'':' A radar needs three of them.'}`:'Nothing stands out in these games.'}</p>${F.map(trow).join('')}`
+      :`${drawn?'<p class="key">The grey ring is your opponents. Inside it you made more of these mistakes than they did, and outside it fewer. The fields change with your games.</p>':''}<details class="more"${drawn?'':' open'}><summary>All numbers</summary>${T.filter(x=>x.me||x.opp).sort((a,b)=>b.me+b.opp-a.me-a.opp).map(trow).join('')}<p class="key">${how}${other(1)||other(0)?` Another ${other(1)} of your mistakes were longer lines without one of these patterns, against ${other(0)} of theirs.`:''}</p></details>`
+      +(habits.length?`<details class="more"><summary>Other habits</summary>${bars(habits)}<p class="key">From your last ${pl(gs.length,'game')}. Points are what the mistakes cost, where 1 point is a win. Tap a row to train those moves.</p></details>`:''))
+    :GS.length?'<p class="key">The types of tactics appear once GitHub has gone through your games again.</p>':'';
   const last=x=>{const L=GS.filter(g=>g.site===x&&+g.me);return L.length?L[L.length-1].me:''},card=(id,t,v,sub,b)=>`<details class="card" id="c-${id}"${st.opened.has(id)?' open':''}><summary><b>${t}</b><span>${v}<small>${sub}</small></span></summary><div class="in">${b}</div></details>`;
   const area=(id,b)=>{const a=R&&R.A.find(x=>x.id===id),n={win:'Winning positions',open:'Openings',tac:'Tactics',time:'Time',come:'Comebacks'}[id];return card(id,n,a?a.show:'',a?a.sub:'',(a?a.html:'')+b)};
   $('stats').innerHTML=`<h1>You against your opponents</h1><div class="seg ss" role="group" aria-label="Which site">${['',...SITES].map(x=>`<button data-site="${x}" aria-pressed="${(st.site||'')===x}">${x?`${x} <small>${elo(x)}</small>`:'Both'}</button>`).join('')}</div>`+(R?`<div class="row rw"><div class="seg" role="group" aria-label="What to compare"><button data-rm="30" aria-pressed="${st.rm!=='week'}">By games</button><button data-rm="week" aria-pressed="${st.rm==='week'}">By week</button></div>${st.rm==='week'?`<div class="step"><button data-rw="1" aria-label="Week before"${R.P.older?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 3 6 10l7 7"/></svg></button><button data-rw="-1" aria-label="Week after"${R.P.newer?'':' disabled'}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m7 3 7 7-7 7"/></svg></button></div>`:''}</div><div>${R.svg}</div>${legend(R.P)}<p class="key">Outside the grey ring means better than the people you played. Tap a name to open its card.${R.P.note}</p>`:`<p class="key" style="margin:8px 0 16px">${GS.some(g=>g.sum)?`The radar needs 10 games${st.site?' on '+st.site:''}. You have ${GS.filter(g=>g.sum).length} so far.`:'The radar appears once GitHub has looked at every move of your games.'}</p>`)
@@ -610,7 +627,7 @@ function stats(){
   <div class="kb"><input type="password" id="key" placeholder="github_pat_…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="GitHub key"><button class="btn" id="keysave">Save</button></div>`}
   <p class="key" id="keymsg" role="status">The key stays on this phone and is never in your backup.</p>
   <p class="note">GitHub looks for new games about every hour, though it skips some checks when it is busy. Games come from Lichess and Chess.com, and Stockfish finds the mistakes. Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0.</p>`)+`</div>`;
-  $('stats').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day],[data-op],[data-open],[data-rm],[data-rw],[data-site]');if(!b)return;if(b.dataset.op){pick(b.dataset.op);st.i=0;open('today')}else if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.rm||b.dataset.rw||b.dataset.site!=null){if(b.dataset.site!=null){st.site=b.dataset.site;st.rw=0;save()}else if(b.dataset.rm){st.rm=b.dataset.rm;st.rw=0;save()}else st.rw=Math.max(0,st.rw+ +b.dataset.rw);const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.cv){st.cv=b.dataset.cv;const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else if(b.dataset.open)openCard(b.dataset.open);else if(b.dataset.set)drill(...sets[+b.dataset.set])};
+  $('stats').onclick=e=>{const b=e.target.closest('[data-set],[data-go],[data-cv],[data-day],[data-op],[data-open],[data-rm],[data-rw],[data-site],[data-tv]');if(!b)return;if(b.dataset.op){pick(b.dataset.op);st.i=0;open('today')}else if(b.dataset.day){pick(b.dataset.day);open('today')}else if(b.dataset.rm||b.dataset.rw||b.dataset.site!=null){if(b.dataset.site!=null){st.site=b.dataset.site;st.rw=0;save()}else if(b.dataset.rm){st.rm=b.dataset.rm;st.rw=0;save()}else st.rw=Math.max(0,st.rw+ +b.dataset.rw);const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.cv||b.dataset.tv!=null){if(b.dataset.cv)st.cv=b.dataset.cv;else st.tv=b.dataset.tv;const y=$('stats').scrollTop;stats();$('stats').scrollTop=y}else if(b.dataset.go){const m=byId[b.dataset.go];pick(m.g.day);st.i=list().indexOf(m);st.v={line:null,k:0};open('today')}else if(b.dataset.open)openCard(b.dataset.open);else if(b.dataset.set)drill(...sets[+b.dataset.set])};
   st.chart=chart;charts();
   const km=t=>$('keymsg').textContent=t;
   if($('keysave'))$('keysave').onclick=async()=>{const k=$('key').value.trim();if(!k)return km('Paste the key first.');setKey(k);km('Checking the key…');
@@ -658,7 +675,7 @@ function use(d){
 }
 // ---- home: the newest day with games. Answers stay hidden until each move has been tried
 function home(){
-  const d=days[0],G=d?gamesFor(d):[],M=d?onDay(d):[],left=M.filter(m=>isNew(m)),due=all.filter(isDue).length,R=DATA.slice(-30).filter(g=>g.tac),top=worst(tactics(R))[0],bad=Object.entries(PROBLEMS);
+  const d=days[0],G=d?gamesFor(d):[],M=d?onDay(d):[],left=M.filter(m=>isNew(m)),due=all.filter(isDue).length,R=DATA.slice(-30).filter(g=>g.tac),top=fields(tactics(R),'weak').find(x=>x.tip&&gap(x)>0),bad=Object.entries(PROBLEMS);
   const now=d===iso(new Date()),pl=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
   $('home').innerHTML=`<div class="row"><h1>${d?esc(dayName(d)):'No games yet'}</h1><button class="ub${updating?' spin':''}" id="upd" aria-label="Look for new games now"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M15.5 2.5v3.6h-3.6"/></svg></button></div>
   ${bad.map(([x,y])=>`<p class="warn">${esc(x)} could not be reached since ${esc(fmt(y))}.</p>`).join('')}
@@ -666,7 +683,7 @@ function home(){
     :M.length?'<button class="btn pri" data-h="anyway">Go over the day</button><button class="btn" data-h="again">Solve them again</button>':d?'<p>No big mistakes that day.</p>':''}</div>
   <ul class="gl2">${G.map(g=>{const k=opKey(g);return`<li><b class="${g.res}">${g.res}</b><span>${g.color==='white'?'White':'Black'} vs ${esc(g.elo)}<small>${esc(g.site)}${k?', '+esc(opLabel(k).replace(', Other lines','')):''}</small></span><span class="key" style="margin:0">${g.moments.length?pl(g.moments.length,'mistake'):'Clean'}</span></li>`}).join('')}</ul>
   <div class="stack">${due?`<button class="btn" data-h="due">Train what is due (${due})</button>`:''}<button class="btn" data-h="older">Older days and openings</button></div>
-  ${top&&top.me?`<div class="leak"><p class="lab">Your biggest leak</p><h2>${top.name}</h2><p>You ${split(top).join(' and ')} in your last ${pl(R.length,'game')}. Your opponents did ${top.opp?`so ${top.opp===1?'once':top.opp===2?'twice':top.opp+' times'}`:'not do it once'}.</p><p class="tip">${top.tip}</p><div class="bts">${top.M.length?`<button class="btn" data-h="leak">Train ${top.M.length===1?'it':'these '+top.M.length}</button>`:''}<button class="btn" data-h="types">All tactics</button></div></div>`:''}`;
+  ${top?`<div class="leak"><p class="lab">Your biggest leak</p><h2>${top.name}</h2><p>You ${split(top).join(' and ')} in your last ${pl(R.length,'game')}. Your opponents did ${top.opp?`so ${top.opp===1?'once':top.opp===2?'twice':top.opp+' times'}`:'not do it once'}.</p><p class="tip">${top.tip}</p><div class="bts">${top.M.length?`<button class="btn" data-h="leak">Train ${top.M.length===1?'it':'these '+top.M.length}</button>`:''}<button class="btn" data-h="types">All tactics</button></div></div>`:''}`;
   $('home').onclick=e=>{const b=e.target.closest('button');if(!b)return;const a=b.dataset.h;
     if(b.id==='upd')updateNow();
     else if(a==='solve'){st.title=now?"Today's mistakes":dayName(d,true);enter('day',left);open('train')}
@@ -676,7 +693,7 @@ function home(){
     else if(a==='due'){enter('retry');open('train')}
     else if(a==='older'){pick(days.find((x,i)=>i&&onDay(x).length)||d);st.i=0;open('today')}
     else if(a==='leak')drill(top.M,top.name)
-    else if(a==='types'){Object.assign(st,{site:'',rm:'30',rw:0});st.opened.add('tac');open('stats');openCard('tac')}};       // the same games as here
+    else if(a==='types'){Object.assign(st,{site:'',rm:'30',rw:0,tv:''});st.opened.add('tac');open('stats');openCard('tac')}};       // the same games as here
 }
 
 // ---- train: six drills. The first two use the trainer above, the other four are quick rounds of up to 10
@@ -781,19 +798,19 @@ function radarPick(){
   const W=[...new Set(A.map(g=>monday(g.day)))].sort(),i=Math.max(0,W.length-1-st.rw),at=w=>A.filter(g=>monday(g.day)===w),L=at(W[i]),B=i?at(W[i-1]):[];
   return{L,B,a:`${weekName(W[i])} (${L.length})`,b:i?`${weekName(W[i-1])} (${B.length})`:'',now:weekName(W[i]),was:i?weekName(W[i-1]):'',name:weekName(W[i]),older:i>0,newer:i<W.length-1,note:L.length<10||i&&B.length<10?' A week with fewer than 10 games can swing a lot.':''};
 }
-// one drawing for both radars. now and past are distances from the middle, where 1 is the rim, and ring is where your opponents are
-const at=(n,i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[180+v*104*Math.cos(a),v*104*Math.sin(a)]};
-function web({id,h,cy,ring,now,past,aria,label}){
-  const n=now.length,P=(i,v)=>{const[x,y]=at(n,i,v);return[x,cy+y]},poly=a=>a.map((v,i)=>P(i,v).map(x=>x.toFixed(1)).join(',')).join(' ');
-  return`<svg class="radar" id="${id}" viewBox="0 0 360 ${h}" style="aspect-ratio:360/${h}" role="img" aria-label="${aria}">${now.map((_,i)=>{const e=P(i,1);return`<line x1="180" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="var(--line)"/>`}).join('')}<circle cx="180" cy="${cy}" r="104" fill="none" stroke="var(--line)"/><circle cx="180" cy="${cy}" r="${ring*104}" fill="none" stroke="var(--opp)" stroke-width="2"/><polygon points="${poly(now)}" fill="var(--you)" fill-opacity=".18" stroke="var(--you)" stroke-width="3" stroke-linejoin="round"/>${past?`<polygon points="${poly(past)}" fill="none" stroke="var(--you)" stroke-width="2" stroke-dasharray="5 5" stroke-linejoin="round"/>`:''}${now.map((v,i)=>{const q=P(i,v);return`<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--you)" stroke="var(--bg)" stroke-width="2"/>`}).join('')}${now.map((_,i)=>label(i,...P(i,1))).join('')}</svg>`;
+// one drawing for both radars, r wide from the middle to the rim. now and past are distances from the middle, where 1 is the rim, and ring is where your opponents are
+function web({id,h,cy,r=104,ring,now,past,aria,label}){
+  const n=now.length,P=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[180+v*r*Math.cos(a),cy+v*r*Math.sin(a)]},poly=a=>a.map((v,i)=>P(i,v).map(x=>x.toFixed(1)).join(',')).join(' ');
+  return`<svg class="radar" id="${id}" viewBox="0 0 360 ${h}" style="aspect-ratio:360/${h}" role="img" aria-label="${aria}">${now.map((_,i)=>{const e=P(i,1);return`<line x1="180" y1="${cy}" x2="${e[0]}" y2="${e[1]}" stroke="var(--line)"/>`}).join('')}<circle cx="180" cy="${cy}" r="${r}" fill="none" stroke="var(--line)"/><circle cx="180" cy="${cy}" r="${ring*r}" fill="none" stroke="var(--opp)" stroke-width="2"/><polygon points="${poly(now)}" fill="var(--you)" fill-opacity=".18" stroke="var(--you)" stroke-width="3" stroke-linejoin="round"/>${past?`<polygon points="${poly(past)}" fill="none" stroke="var(--you)" stroke-width="2" stroke-dasharray="5 5" stroke-linejoin="round"/>`:''}${now.map((v,i)=>{const q=P(i,v);return`<circle cx="${q[0]}" cy="${q[1]}" r="4.5" fill="var(--you)" stroke="var(--bg)" stroke-width="2"/>`}).join('')}${now.map((_,i)=>label(i,...P(i,1))).join('')}</svg>`;
 }
 const legend=R=>`<p class="lg rg" style="justify-content:center"><span><i></i>${esc(R.a)}</span>${R.b&&R.B.length?`<span><i class="past"></i>${esc(R.b)}</span>`:''}<span><i class="opp"></i>Opponents</span></p>`;
-// the tactic radar. The ring means you made as many of these mistakes as your opponents, and the furthest point is the biggest difference
-function tacticRadar(P,T,set){
-  const gap=L=>tactics(L).map(x=>-more(x)/L.length),was=P.B.filter(g=>g.tac),A=gap(P.L.filter(g=>g.tac)),B=was.length?gap(was):null,top=Math.max(4/30,...[...A,...(B||[])].map(Math.abs)),far=a=>a.map(v=>.5+.43*v/top);
-  return web({id:'tacs',h:300,cy:152,ring:.5,now:far(A),past:B&&far(B),aria:'Eight types of tactics, you now and before against your opponents. The lists below have the numbers.',
-    label:(i,x,y)=>{const side=[0,1,1,1,0,-1,-1,-1][i],w=T[i].short.split(' '),two=side&&w.length>1,X=side?x+side*7:180,Y=y+[-10,-10,5,8,22,8,5,-10][i]-(two&&i!==3&&i!==5?8:0),a=['end','middle','start'][side+1];
-      return`<g${set[i]==null?'':` data-set="${set[i]}" style="cursor:pointer"`}><rect x="${side>0?X-6:side?X-90:110}" y="${Y-18}" width="${side?96:140}" height="${two?42:30}" fill="transparent"/>${(two?[w[0],w.slice(1).join(' ')]:[T[i].short]).map((s,k)=>`<text x="${X}" y="${Y+k*16}" text-anchor="${a}">${s}</text>`).join('')}</g>`}});
+// the tactic radar with the fields F of one view. The ring means you made as many of these mistakes as your opponents
+function tacticRadar(P,T,F,set){
+  const A=T.filter(x=>F.includes(x)),B=P.B.filter(g=>g.tac),old=tactics(B),r=90,cy=117,far=x=>.5-.43*Math.max(-1,Math.min(1,gap(x)/2));
+  return web({id:'tacs',h:244,cy,r,ring:.5,now:A.map(far),past:B.length&&A.map(x=>far(old[T.indexOf(x)])),aria:'Your mistakes by type, now and before, against your opponents. The rows below have the numbers.',
+    label:(i,x,y)=>{                                              // names left and right of the radar may take two lines
+      const c=(x-180)/r,s=(y-cy)/r,side=Math.abs(c)<.2?0:Math.sign(c),w=A[i].short.split(' '),L=side&&w[1]?w:[A[i].short],X=x+c*7,Y=y+s*7+(s-1)/2*16*L.length,H=Math.max(40,16*L.length+14),k=set[T.indexOf(A[i])];
+      return`<g${k==null?'':` data-set="${k}" style="cursor:pointer"`}><rect x="${side>0?X-6:side?X-90:X-65}" y="${Y+8*L.length-H/2}" width="${side?96:130}" height="${H}" fill="transparent"/>${L.map((t,j)=>`<text x="${X}" y="${Y+12.5+j*16}" text-anchor="${['end','middle','start'][side+1]}">${t}</text>`).join('')}</g>`}});
 }
 function radarParts(){
   const P=radarPick();if(!P)return null;const {L,B}=P;

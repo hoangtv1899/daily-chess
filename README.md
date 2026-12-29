@@ -24,8 +24,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
 - **Stats** shows both sites together, or only Chess.com or Lichess, with your rating on each. It opens with a radar of
   five areas. The solid shape is your last 30 games, the dashed one the 30 before, and the ring is your opponents.
   "By week" compares one week with the week before instead. Each area has a card with the numbers behind it, next to
-  Rating and Settings. The Tactics card has a second radar with eight types of tactics, and below it your improvement
-  areas and strengths. A tap on a row trains your own mistakes of that type.
+  Rating and Settings. The Tactics card has a second radar with the types of your mistakes. Its fields change with your
+  games, and a switch shows all of them, your improvement areas or your strengths. A tap on a row trains your own mistakes
+  of that type.
 
 ## How it works
 
@@ -69,18 +70,30 @@ something, and you missed it when your better move would have. If both are true,
 
 | Type | What happens |
 |---|---|
-| King attacks | mate, or checks that win something |
 | Discovered attacks | a piece moves away and opens a line for the one behind it |
 | Forks | one move makes two threats |
-| Hanging pieces | a piece can be taken for less than it is worth, or it is attacked and has no way out |
-| Loose pawns | the same with a pawn, or anything else that wins about one point |
+| Hanging pieces | a piece can be taken for less than it is worth |
+| King attacks | mate, or checks that win something |
+| Loose pawns | a pawn can be taken, or anything else that wins about one point |
 | Passed pawns | a pawn becomes a queen or gets close to it |
-| Pins and skewers | two pieces stand on one line, and the front one can't move or has to |
+| Pins | two pieces stand on one line, and the front one can't move |
 | Removing the defender | the piece that protects another one is taken or lured away |
+| Skewers | two pieces stand on one line, and when the front one moves, the other is lost |
+| Trapped pieces | a piece is attacked and has no way out |
+| Strategy | nothing is won at once, but the position gets worse |
 
-On the tactic radar the distance from the ring is the difference in mistakes per game, so the point furthest inside is where
-you lose most ground to your opponents. An improvement area is a type you got wrong at least twice more than they did, and a
-strength is the other way round.
+The phase of the game is a field too, so one mistake can count in two of them. The opening is the first 10 moves, and an
+endgame has at most 6 pieces left besides kings and pawns. A longer line that wins something without one of these patterns
+has no field. "All numbers" says how many of those there were.
+
+As on Lichess, the tactic radar takes its fields from your games. "All" has the nine that came up most. "Improvement areas"
+are those you got wrong more often than your opponents did, and "Strengths" those you got wrong less often, up to eight
+each. A field needs at least 3 mistakes, yours and theirs together. When you were better or worse in fewer than three
+fields, the ones where you are level join them.
+
+The ring means you made as many of these mistakes as your opponents. The distance from it shows how clear the difference is.
+It is the difference divided by the square root of all mistakes in that field plus 10, so 6 against 2 counts for more than
+56 against 52. Your biggest leak on Home is the first tactic among the improvement areas of your last 30 games.
 
 The rules are in `tactics.py`. On 1,500 Lichess puzzles that were not used to make them, they found all hanging pieces, 94%
 of the trapped pieces, 88% of the forks, 86% of the passed pawns, 81% of the discovered attacks and 80% of the skewers. Pins
