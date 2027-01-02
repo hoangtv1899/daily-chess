@@ -22,9 +22,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   the mistake. Mistakes from the newest day stay out of the quick drills until you have tried them.
 
   A timer counts up during each problem and stops with the answer. It rests while you look at another tab or leave the
-  app. The first, second and fourth drill ask you to find a move, so after the answer they also show how tricky the
-  position was, as a puzzle rating. Your first try at each new mistake gives you a rating of your own, and a radar below
-  the drills shows it for each type of tactic.
+  app. After the answer, every drill also shows how tricky the position was, as a puzzle rating. It says how hard it is to
+  find a good move there. Your first try at each new mistake gives you a rating of your own, and a radar below the drills
+  shows it for each type of tactic.
 
 - **Stats** shows both sites together, or only Chess.com or Lichess, with your rating on each. It opens with a radar of
   five areas. The solid shape is your last 30 games, the dashed one the 30 before, and the ring is your opponents.
@@ -74,16 +74,26 @@ On Lichess a puzzle starts at 1500. Your first try at it is a rated game between
 and after thousands of players the puzzle's rating is settled. Here only one person tries each position, so its rating has
 to be a guess made beforehand.
 
-Stockfish decides which moves are good. Then Maia 1500 says how likely people are to play one of them. Maia is a small
-neural network that learned from millions of Lichess games which moves people choose. The less likely a good move is, the
-higher the rating. A quiet move and a longer solution make it higher too, and a check makes it lower. The formula was fitted
-on 6,000 Lichess puzzles. On 6,000 others it was 238 points off on average, where always guessing the average puzzle would be
-313 points off. A formula with only Stockfish did about as well on puzzles, but it was clearly worse at telling which
-positions went wrong in real games.
+Stockfish decides which moves are good. Then Maia-3 says how likely a player rated 1400 is to play one of them. Maia-3 is a
+small neural network that learned from Lichess blitz games which moves people of any rating from 600 to 2600 choose. The less
+likely a good move is, the higher the rating. A quiet move and a longer solution make it higher too, and a check makes it
+lower. The formula was fitted on 6,000 Lichess puzzles. On 6,000 others it was 217 points off on average, where always
+guessing the average puzzle would be 313 points off.
 
-The calm positions in Any position use the same formula. Most of them are rated lower, because several moves are good. In
-real positions with 5 to 7 good moves, about 1% of the players went wrong when the rating was below 1300, and about 8% when
-it was 1400 or more.
+Other ways were tried on the same puzzles.
+
+| Instead | Result |
+|---|---|
+| only Stockfish | 242 to 248 points off on 2,000 of them, and clearly worse at telling which positions went wrong in real games |
+| Maia 1500, an older network | 239 points off, and a bit worse in real games |
+| players of six levels from 600 to 2600 try each puzzle 100 times, rated from the results as on Lichess | 246 points off |
+| the same with the nine older networks from 1100 to 1900 | 264 points off |
+| the formula with several levels together | 214 to 220 points off, so no real gain |
+
+More tries don't help because Maia picks a move at first sight and never calculates. Its strongest level solves less than half
+of the puzzles, so strong and weak levels are too much alike.
+
+Fine positions, where many moves are good, use the same formula and mostly get a lower rating.
 
 Your own rating works as on Lichess. It starts at 1500 and uses the same system, Glicko-2, except that its volatility never
 changes. Your first try at a position is a game against it, and you win by finding every move without a miss. Time does not
@@ -137,7 +147,7 @@ and removed defenders are harder to name. The rules found about a third of those
 | `download.py` | finds new games, and tries again when a download ends too early |
 | `analyse.py` | finds and explains the mistakes |
 | `tactics.py` | names the tactic behind a mistake |
-| `maia.py`, `maia1500.npz` | how tricky a position is, and the network it uses |
+| `maia.py`, `maia3.npz` | how tricky a position is, and the network it uses |
 | `openings.tsv` | opening names, from the Lichess opening list (CC0) |
 | `ready.json` | results worked out beforehand, so that a new version of the page does not mean a long wait |
 | `docs/` | the page itself |
@@ -146,5 +156,6 @@ and removed defenders are harder to name. The rules found about a third of those
 
 Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0. Opening names from the Lichess opening list (lichess-org/chess-openings, CC0). Analysis by Stockfish, with python-chess.
 
-`maia1500.npz` is the Maia 1500 network from [CSSLab/maia-chess](https://github.com/CSSLab/maia-chess), changed only in how it
-is stored. It is under the GPL-3.0, see `LICENSE-maia.txt`. The Lichess puzzles used for the formula are CC0.
+`maia3.npz` is the Maia-3 network with 5 million parameters from [CSSLab/maia3](https://github.com/CSSLab/maia3), changed only in
+how it is stored and without the parts that are not about the move. `maia.py` runs it the way their code does. Both are under the
+AGPL-3.0, see `LICENSE-maia.txt`. The Lichess puzzles used for the formula are CC0.

@@ -434,6 +434,12 @@ def close(ws, points):
     return sum(ws[0][1] - w < points for _, w in ws)
 
 
+def easy(b, ws):
+    """How tricky a position is in which many moves are fine. Good are all moves up to 7 points behind the best one, more than the
+    4 of calm(), because a quick look is a few points off."""
+    return rating(b, [m for m, w in ws if ws[0][1] - w <= 7])
+
+
 def holding(eng, b, best):
     """How many legal moves were fine, for Think or move?. None in check and when the best move just takes back."""
     if b.is_check() or b.move_stack and b.peek().to_square == best.to_square and b.is_capture(best):
@@ -463,9 +469,9 @@ def calm(eng, rows, gid):
     """For Any position: one position where at least 5 moves were good and you found one of them."""
     for r in [r for r in fine(rows, gid) if not is_long(r)][:4]:
         b, ws = r['board'], every(eng, r['board'])
-        good = [m for m, w in ws if ws[0][1] - w <= 7]                   # more than the 4 of the test, because a quick look is a few points off
+        good = [m for m, w in ws if ws[0][1] - w <= 7]
         if sum(ws[0][1] - w <= 4 for _, w in ws) >= 5 and ws[0][1] - dict(ws).get(r['move'], 0) <= 4:
-            return [dict(base(r, gid, 'q'), good=[m.uci() for m in good], names=[b.san(m) for m in good[:4]], legal=[m.uci() for m in b.legal_moves], r=rating(b, good))]
+            return [dict(base(r, gid, 'q'), good=[m.uci() for m in good], names=[b.san(m) for m in good[:4]], legal=[m.uci() for m in b.legal_moves], r=easy(b, ws))]
     return []
 
 
@@ -478,7 +484,7 @@ def long_thinks(eng, rows, gid):
         if ws[0][1] < 35 or close(ws, 5) < 5 or 2 * close(ws, 10) < len(ws) or ws[0][1] - dict(ws).get(r['move'], 0) > 5:
             continue
         out.append(dict(base(r, gid, 't'), san=b.san(r['move']), spent=r['spent'], clk=r['clk'], hold=close(ws, 10), of=len(ws),
-                        good=[m.uci() for m, _ in ws[:3]], names=[b.san(m) for m, _ in ws[:3]]))
+                        good=[m.uci() for m, _ in ws[:3]], names=[b.san(m) for m, _ in ws[:3]], r=easy(b, ws)))
         if len(out) == 2:
             break
     return out
@@ -516,7 +522,7 @@ def safe(eng, rows, gid, used):
           and material(r['board'], [r['move']] + r['line'], r['board'].turn)[0] >= 0]
     risky, quiet = [x for x in ok if x[1]], [x for x in ok if not x[1]]
     return [dict(base(r, gid, 's'), uci=r['move'].uci(), san=r['board'].san(r['move']), after=round(r['after']),
-                 **({'try': reply + answer(eng, r, reply)} if reply else {}))
+                 **({'try': reply + answer(eng, r, reply)} if reply else {}), r=easy(r['board'], every(eng, r['board'])))
             for r, reply in risky[:3] + quiet[:zlib.crc32(gid.encode()) % 2]]
 
 
@@ -643,7 +649,7 @@ def upgrade(eng, item, g, recent):
     """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine, the tactic behind every mistake and the phase of the game it was in, how tricky a position is) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
-    easy = {p['fen']: p for p in g.get('calm', []) if 'r' not in p}
+    other = {p['fen']: p for k in ('calm', 'long', 'safe') for p in g.get(k, [])}
     for node in game.mainline():
         m = todo.get(node.ply())
         if m and board.fen() == m['fen']:
@@ -661,11 +667,10 @@ def upgrade(eng, item, g, recent):
             m['clamp'] = clamp_of(board.copy(), m)
             if 'hold' not in m:
                 m['hold'] = holding(eng, board.copy(), chess.Move.from_uci(m['best']))
-            if 'r' not in m:
-                m['r'] = rate(board, m)
-        p = easy.get(board.fen())
+            m['r'] = rate(board, m)
+        p = other.get(board.fen())
         if p:
-            p['r'] = rating(board, [chess.Move.from_uci(u) for u in p['good']])
+            p['r'] = easy(board, every(eng, board))
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)

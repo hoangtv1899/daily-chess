@@ -313,7 +313,7 @@ const TYPES=[['Opening',[0],'','moves 1 to 10'],['Middlegame',[1],'','after move
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const V=14;                                                        // VERSION in download.py when this page was made
+const V=15;                                                        // VERSION in download.py when this page was made
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
@@ -784,15 +784,15 @@ function play(slide){
     const e=D.L[D.L.length-1];$('pgame').textContent='';draw($('b3'),{p:e?e.fen.split(' ')[0]:START,white:!e||e.g.color==='white'});
     $('p3').innerHTML=`<h2 style="font-size:24px">${D.ok} of ${D.L.length} right first time</h2><p>You took ${average(D.took)} on average.</p>${k==='think'?`<p>The ${D.L.filter(p=>p.ok).length} easy ones took you ${clock(D.L.reduce((t,p)=>t+(p.ok?p.spent:0),0))} in your games.</p>`:''}<div class="bts"><button class="btn pri" data-a="again">Play another round</button><button class="btn" data-a="quit">Other drills</button></div>`;
   }else{
-    const W=p.g.color==='white',side=W?'White':'Black',f=p.fen.split(' ')[0],dn=D.done,nm=(n,s)=>n+(W?'. ':'... ')+s;let h='';
+    const W=p.g.color==='white',side=W?'White':'Black',f=p.fen.split(' ')[0],dn=D.done,nm=(n,s)=>n+(W?'. ':'... ')+s,r=(k==='spot'?byId[p.m]:p).r,rated=r?` The position is rated about ${r}.`:'';let h='';      // these three don't ask for a move, so they say what the rating is about
     $('pgame').textContent=dn==null?'From one of your games':`${fmt(p.g.day,{month:'short'})} vs ${p.g.elo} on ${p.g.site}`;
     if(k==='safe'){
       if(dn==null){draw($('b3'),{p:f,white:W,arrows:[[p.uci,BLUE]],last:two(p.prev)});h=`<h2 class="ask">You are ${side}. Is ${esc(nm(p.no,p.san))} safe?</h2><div class="bts"><button class="btn" data-v="1">Safe</button><button class="btn" data-v="0">Blunder</button></div>`}
-      else{const r=p.ok?p.try:p.yours[1];draw($('b3'),{p:apply(f,p.uci),white:W,last:two(p.uci),arrows:r?[[uci(r),p.ok?BLUE:RED]]:[],slide:slide?p.uci:null});h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'It is safe':'It is a blunder'))+why(p.ok?`${r?`They can try ${r.split(' ')[0]}, but ${r.split(' ')[2]?`then you have ${r.split(' ')[2]}. Your`:'your'}`:'Nothing drops. Your'} chances stay at ${p.after}%.`:p.why)+(p.ok?'':clampHTML(p))+next}
+      else{const r=p.ok?p.try:p.yours[1];draw($('b3'),{p:apply(f,p.uci),white:W,last:two(p.uci),arrows:r?[[uci(r),p.ok?BLUE:RED]]:[],slide:slide?p.uci:null});h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'It is safe':'It is a blunder'))+why(p.ok?`${r?`They can try ${r.split(' ')[0]}, but ${r.split(' ')[2]?`then you have ${r.split(' ')[2]}. Your`:'your'}`:'Nothing drops. Your'} chances stay at ${p.after}%.`:p.why)+(rated&&`<p class="key" style="margin:0">${rated}</p>`)+(p.ok?'':clampHTML(p))+next}
     }else if(k==='think'){
       if(dn==null){draw($('b3'),{p:f,white:W,last:two(p.prev)});h=`<h2 class="ask">You are ${side}. Play quickly, or stop and think?</h2><div class="bts"><button class="btn" data-v="1">Play quickly</button><button class="btn" data-v="0">Stop and think</button></div>`}
       else{draw($('b3'),{p:f,white:W,arrows:p.ok?p.good.map(u=>[u,GREEN]):[[p.uci,RED],[p.best,GREEN]]});
-        h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'A quick move is fine':'This one needs time'))+why(p.ok?`${p.hold} of ${p.of} moves were fine here, like ${p.names.slice(0,2).join(', ')} and ${p.names[2]}.`:`Only ${p.hold===1?'one move was':`${p.hold} of ${p.legal.length} moves were`} fine here. ${p.why.split('. ')[0].replace(/\.?$/,'.')}`)+`<p class="key" style="margin:0">In the game you took ${secs(p.spent)} of your ${clock(left(p))} and played ${esc(p.san)}.</p>`+next}
+        h=say(dn,(dn?'Right. ':'Not quite. ')+(p.ok?'A quick move is fine':'This one needs time'))+why(p.ok?`${p.hold} of ${p.of} moves were fine here, like ${p.names.slice(0,2).join(', ')} and ${p.names[2]}.`:`Only ${p.hold===1?'one move was':`${p.hold} of ${p.legal.length} moves were`} fine here. ${p.why.split('. ')[0].replace(/\.?$/,'.')}`)+`<p class="key" style="margin:0">In the game you took ${secs(p.spent)} of your ${clock(left(p))} and played ${esc(p.san)}.${rated}</p>`+next}
     }else if(k==='any'){
       const acc=p.ok?p.good:[p.best,...p.accept];
       if(dn==null){
@@ -806,7 +806,7 @@ function play(slide){
       const m=byId[p.m],x=D.v.line?lines(m,D.v):null,L=p.line.slice(0,D.n).map(q=>q[1]);if(D.out)L.push(uci(m.yours[1]));
       const u=L[L.length-1],mine=esc(nm(m.no-(p.line.length-D.n)/2,D.n?p.line[D.n-1][0]:'')),off=D.busy?' disabled':'';
       draw($('b3'),{p:x?x.p:L.reduce((q,w)=>apply(q,w),f),white:W,last:x?x.last:two(u),slide:slide?(x?x.cur:u):null,ms:350,arrows:D.out&&!x?[[u,RED]]:[]});
-      if(dn!=null)h=`<div class="rowx"><h2 class="ask ${dn?'ok':'no'}">${dn?'Right, that was it':'That was the mistake'}</h2>${next}</div>`+pairHTML(m,D.v)+(D.v.line?stepHTML(m,D.v,'Close'):why(m.why)+`<p class="key" style="margin:0">${m.before-p.w>=10?`Your chances had gone up to ${m.before}% by then. Your move dropped them to ${m.after}%.`:`Your chances fell from ${m.before}% to ${m.after}%.`}</p>`);
+      if(dn!=null)h=`<div class="rowx"><h2 class="ask ${dn?'ok':'no'}">${dn?'Right, that was it':'That was the mistake'}</h2>${next}</div>`+pairHTML(m,D.v)+(D.v.line?stepHTML(m,D.v,'Close'):why(m.why)+`<p class="key" style="margin:0">${m.before-p.w>=10?`Your chances had gone up to ${m.before}% by then. Your move dropped them to ${m.after}%.`:`Your chances fell from ${m.before}% to ${m.after}%.`}${rated}</p>`);
       else if(!D.n&&!D.busy)h=`<h2 class="ask">You are ${side} and ${{winning:'winning',better:'better',equal:'the game is equal',worse:'worse',losing:'losing'}[STATE(p.w)]}</h2>${D.i?'':'<p>Your game plays on, move by move. Stop it at your mistake.</p>'}<button class="btn pri" data-a="on">Start</button>`;
       else h=`<div><p class="their">${D.busy===2?'':`They played ${esc(p.line[D.n-(D.busy?1:2)][0])}`}</p><h2 class="ask ${D.alarm?'no':''}">${D.busy?'':D.alarm?`No, ${mine} was fine`:`You played ${mine}`}</h2></div>`
         +(D.alarm?'<button class="btn pri" data-a="on">Play on</button>':`<div class="bts"><button class="btn" data-a="on"${off}>Fine, play on</button><button class="btn" data-a="stop"${off}>Mistake</button></div><button class="btn txt" data-a="replay"${off}>Show again</button>`);
