@@ -1,4 +1,4 @@
-"""Find the key mistakes in each new game and explain them. Needs python-chess and Stockfish."""
+"""Find the key mistakes in each new game and explain them. Needs python-chess, numpy and Stockfish."""
 import datetime as dt
 import io
 import json
@@ -16,6 +16,7 @@ import chess.engine
 import chess.pgn
 
 from download import HERE, NEW, VERSION, load_data, save_data
+from maia import rating
 from tactics import VALUE, pattern
 
 MIN_DROP = 10      # a mistake costs at least this many points of win chance
@@ -370,6 +371,11 @@ def continuation(eng, b, best):
     return out
 
 
+def rate(b, m):
+    """How tricky it is to find a good move here, as a puzzle rating."""
+    return rating(b, [chess.Move.from_uci(u) for u in dict.fromkeys([m['best']] + m['accept'])], m['cont'])
+
+
 def moment(eng, row):
     """A closer look at one mistake. Returns None if it turns out to be small."""
     b, mv = row['board'], row['move']
@@ -407,6 +413,7 @@ def moment(eng, row):
     m['tac'] = tactic_of(b, m, pv, ref)
     m['clamp'] = clamp_of(b, m)
     m['hold'] = holding(eng, b, pv[0])
+    m['r'] = rate(b, m)
     return m
 
 
@@ -633,7 +640,7 @@ def take_ready(g, r):
 
 
 def upgrade(eng, item, g, recent):
-    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine, the tactic behind every mistake and the phase of the game it was in) without choosing new moments."""
+    """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine, the tactic behind every mistake and the phase of the game it was in, how tricky a position is) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
     for node in game.mainline():
@@ -653,6 +660,8 @@ def upgrade(eng, item, g, recent):
             m['clamp'] = clamp_of(board.copy(), m)
             if 'hold' not in m:
                 m['hold'] = holding(eng, board.copy(), chess.Move.from_uci(m['best']))
+            if 'r' not in m:
+                m['r'] = rate(board, m)
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)

@@ -21,6 +21,10 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   A mistake can be in two drills when they ask something different about it, but never in both Safe or blunder? and Spot
   the mistake. Mistakes from the newest day stay out of the quick drills until you have tried them.
 
+  A timer counts up during each problem and stops with the answer. It rests while you look at another tab or leave the
+  app. After the answer you also see how tricky the position was, as a puzzle rating. Your first try at each new position
+  gives you a rating of your own, and a radar below the drills shows it for each type of tactic.
+
 - **Stats** shows both sites together, or only Chess.com or Lichess, with your rating on each. It opens with a radar of
   five areas. The solid shape is your last 30 games, the dashed one the 30 before, and the ring is your opponents.
   "By week" compares one week with the week before instead. Each area has a card with the numbers behind it, next to
@@ -62,6 +66,29 @@ Stockfish picks these labels.
 
 Lost focus is left to you. When there was a tactic, its type comes first and takes the place of "Missed their reply" and
 "Missed my tactic".
+
+### Ratings
+
+On Lichess a puzzle starts at 1500. Your first try at it is a rated game between you and the puzzle, so both ratings move,
+and after thousands of players the puzzle's rating is settled. Here only one person tries each position, so its rating has
+to be a guess made beforehand.
+
+Stockfish decides which moves are good. Then Maia 1500 says how likely people are to play one of them. Maia is a small
+neural network that learned from millions of Lichess games which moves people choose. The less likely a good move is, the
+higher the rating. A quiet move and a longer solution make it higher too, and a check makes it lower. The formula was fitted
+on 6,000 Lichess puzzles. On 6,000 others it was 238 points off on average, where always guessing the average puzzle would be
+313 points off. A formula with only Stockfish did about as well on puzzles, but it was clearly worse at telling which
+positions went wrong in real games.
+
+Your own rating works as on Lichess. It starts at 1500 and uses the same system, Glicko-2, except that its volatility never
+changes. Your first try at a position is a game against it, and you win by finding every move without a miss. Time does not
+count, and neither do later tries or positions you have already seen the answer to. A question mark stays behind the number
+until it is certain enough, which is a deviation below 110. A position keeps its rating, because nobody else plays it.
+
+The radar on the Train tab starts every type at your own rating and moves it with your first tries at that type. The ring is
+your own rating, so outside it you do better than usual. It has the nine types you tried most. The radar in Stats is about
+your games and does not use these ratings. Counting an easy miss more than a tricky one there left the order of the types
+almost the same.
 
 ### Types of tactics
 
@@ -105,6 +132,7 @@ and removed defenders are harder to name. The rules found about a third of those
 | `download.py` | finds new games |
 | `analyse.py` | finds and explains the mistakes |
 | `tactics.py` | names the tactic behind a mistake |
+| `maia.py`, `maia1500.npz` | how tricky a position is, and the network it uses |
 | `openings.tsv` | opening names, from the Lichess opening list (CC0) |
 | `ready.json` | results worked out beforehand, so that a new version of the page does not mean a long wait |
 | `docs/` | the page itself |
@@ -112,3 +140,6 @@ and removed defenders are harder to name. The rules found about a third of those
 ## Credits
 
 Chess pieces by Colin M.L. Burnett, CC BY-SA 3.0. Opening names from the Lichess opening list (lichess-org/chess-openings, CC0). Analysis by Stockfish, with python-chess.
+
+`maia1500.npz` is the Maia 1500 network from [CSSLab/maia-chess](https://github.com/CSSLab/maia-chess), changed only in how it
+is stored. It is under the GPL-3.0, see `LICENSE-maia.txt`. The Lichess puzzles used for the formula are CC0.
