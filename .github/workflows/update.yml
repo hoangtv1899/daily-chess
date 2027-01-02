@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: main            # the newest state, because a run that had to wait would otherwise start from an old one
       - name: Look for new games
         id: look
         run: python3 download.py

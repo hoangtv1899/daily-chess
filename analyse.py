@@ -465,7 +465,7 @@ def calm(eng, rows, gid):
         b, ws = r['board'], every(eng, r['board'])
         good = [m for m, w in ws if ws[0][1] - w <= 7]                   # more than the 4 of the test, because a quick look is a few points off
         if sum(ws[0][1] - w <= 4 for _, w in ws) >= 5 and ws[0][1] - dict(ws).get(r['move'], 0) <= 4:
-            return [dict(base(r, gid, 'q'), good=[m.uci() for m in good], names=[b.san(m) for m in good[:4]], legal=[m.uci() for m in b.legal_moves])]
+            return [dict(base(r, gid, 'q'), good=[m.uci() for m in good], names=[b.san(m) for m in good[:4]], legal=[m.uci() for m in b.legal_moves], r=rating(b, good))]
     return []
 
 
@@ -643,6 +643,7 @@ def upgrade(eng, item, g, recent):
     """Add what newer versions store (last move, follow-up moves, kind, clock, tags, rating, all clocks, CLAMP, opening, the summary, drill positions, how many moves were fine, the tactic behind every mistake and the phase of the game it was in, how tricky a position is) without choosing new moments."""
     game = chess.pgn.read_game(io.StringIO(item['pgn']))
     board, todo = game.board(), {m['ply']: m for m in g['moments']}
+    easy = {p['fen']: p for p in g.get('calm', []) if 'r' not in p}
     for node in game.mainline():
         m = todo.get(node.ply())
         if m and board.fen() == m['fen']:
@@ -662,6 +663,9 @@ def upgrade(eng, item, g, recent):
                 m['hold'] = holding(eng, board.copy(), chess.Move.from_uci(m['best']))
             if 'r' not in m:
                 m['r'] = rate(board, m)
+        p = easy.get(board.fen())
+        if p:
+            p['r'] = rating(board, [chess.Move.from_uci(u) for u in p['good']])
         board.push(node.move)
     tc = re.match(r'(\d+)(?:\+(\d+))?$', game.headers.get('TimeControl', ''))
     g['base'], g['inc'] = (int(tc.group(1)), int(tc.group(2) or 0)) if tc else (600, 0)

@@ -22,8 +22,9 @@ A phone page for going over the day's chess mistakes, at <https://hoangtv1899.gi
   the mistake. Mistakes from the newest day stay out of the quick drills until you have tried them.
 
   A timer counts up during each problem and stops with the answer. It rests while you look at another tab or leave the
-  app. After the answer you also see how tricky the position was, as a puzzle rating. Your first try at each new position
-  gives you a rating of your own, and a radar below the drills shows it for each type of tactic.
+  app. The first, second and fourth drill ask you to find a move, so after the answer they also show how tricky the
+  position was, as a puzzle rating. Your first try at each new mistake gives you a rating of your own, and a radar below
+  the drills shows it for each type of tactic.
 
 - **Stats** shows both sites together, or only Chess.com or Lichess, with your rating on each. It opens with a radar of
   five areas. The solid shape is your last 30 games, the dashed one the 30 before, and the ring is your opponents.
@@ -80,6 +81,10 @@ on 6,000 Lichess puzzles. On 6,000 others it was 238 points off on average, wher
 313 points off. A formula with only Stockfish did about as well on puzzles, but it was clearly worse at telling which
 positions went wrong in real games.
 
+The calm positions in Any position use the same formula. Most of them are rated lower, because several moves are good. In
+real positions with 5 to 7 good moves, about 1% of the players went wrong when the rating was below 1300, and about 8% when
+it was 1400 or more.
+
 Your own rating works as on Lichess. It starts at 1500 and uses the same system, Glicko-2, except that its volatility never
 changes. Your first try at a position is a game against it, and you win by finding every move without a miss. Time does not
 count, and neither do later tries or positions you have already seen the answer to. A question mark stays behind the number
@@ -129,7 +134,7 @@ and removed defenders are harder to name. The rules found about a third of those
 | File | What it does |
 |---|---|
 | `settings.json` | usernames, first day, time zone and number of mistakes per game |
-| `download.py` | finds new games |
+| `download.py` | finds new games, and tries again when a download ends too early |
 | `analyse.py` | finds and explains the mistakes |
 | `tactics.py` | names the tactic behind a mistake |
 | `maia.py`, `maia1500.npz` | how tricky a position is, and the network it uses |

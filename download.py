@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, 'docs', 'data.json')
 NEW = os.path.join(HERE, 'new.json')
 DONE = re.compile(r'(1-0|0-1|1/2-1/2)$')
-VERSION = 13     # raise when analyse.py adds new fields; older games are then brought up to date
+VERSION = 14     # raise when analyse.py adds new fields; older games are then brought up to date
 
 
 class SiteError(Exception):
@@ -80,6 +80,22 @@ def chesscom(cfg, start):
     return out
 
 
+def complete(find, cfg, start, known):
+    """All games since start. A download can end too early without an error, so when a game that is already on the page is
+    missing, it is tried again. After the third time the rest has to wait for the next run."""
+    for left in (2, 1, 0):
+        games = find(cfg, start)
+        whole, missing = all(DONE.search(g['pgn']) for g in games), known - {g['id'] for g in games}
+        if whole and not missing:
+            break
+        print(f'The download ended too early, {len(missing)} of {len(known)} known games are missing')
+        if left:
+            time.sleep(20)
+    if not whole:
+        raise SiteError('the download was cut short')
+    return games
+
+
 def main():
     with open(os.path.join(HERE, 'settings.json'), encoding='utf-8') as f:
         cfg = json.load(f)
@@ -94,9 +110,8 @@ def main():
         try:
             start = max(since, newest - 3 * 86400)
             stale = [at for gid, at in old.items() if any(g['id'] == gid and g['site'] == site for g in data['games'])]
-            games = find(cfg, min([start] + [max(since, at - 86400) for at in stale]))   # never before the first day
-            if any(not DONE.search(g['pgn']) for g in games):
-                raise SiteError('the download was cut short')
+            start = min([start] + [max(since, at - 86400) for at in stale])              # never before the first day
+            games = complete(find, cfg, start, {g['id'] for g in data['games'] if g['site'] == site and g['at'] >= start})
             new += [dict(g, upgrade=True) if g['id'] in old else g for g in games if g['id'] not in known or g['id'] in old]
         except (SiteError, KeyError, TypeError, ValueError, AttributeError) as e:
             problems[site] = data['problems'].get(site) or dt.datetime.now(zone).strftime('%Y-%m-%d')

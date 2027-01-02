@@ -313,7 +313,7 @@ const TYPES=[['Opening',[0],'','moves 1 to 10'],['Middlegame',[1],'','after move
 const HOUR=36e5,GAPS=[[4,'4 hours'],[24,'1 day'],[72,'3 days'],[168,'1 week'],[336,'2 weeks'],[720,'1 month'],[2160,'3 months']];
 const KEY='daily-chess',$=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const V=13;                                                        // VERSION in download.py when this page was made
+const V=14;                                                        // VERSION in download.py when this page was made
 let DATA=[],PROBLEMS={},all=[],days=[],byId={},stamp='';
 const iso=d=>new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
 const fmt=(d,o)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',Object.assign({timeZone:'UTC',month:'long',day:'numeric'},o));
@@ -801,7 +801,7 @@ function play(slide){
         $('b3').onclick=e=>{const q=e.target.closest('.sq')?.dataset.sq;if(!q)return;const hit=D.sel&&p.legal.filter(u=>u.startsWith(D.sel+q));
           if(hit&&hit.length){const u=hit.find(x=>x[4]==='q')||hit[0];D.sel=null;if(acc.includes(u)){D.u=u;verdict(true)}else{D.miss++;D.fb=D.miss>1?'Not that one. Play the green arrow':'Not that one. Try again';play();const b=$('b3');b.classList.remove('shake');void b.offsetWidth;b.classList.add('shake')}}
           else{D.sel=p.legal.some(u=>u.startsWith(q))&&D.sel!==q?q:null;play()}};
-      }else{draw($('b3'),{p:apply(f,D.u),white:W,last:two(D.u),slide:D.u});h=say(1,p.ok?'Good move':D.miss?'That is the move':D.u===p.best?'You found it':'Also good')+why(p.ok?`No single move stands out here. ${p.names.slice(0,-1).join(', ')} and ${p.names[p.names.length-1]} are all good.`:p.why.split('. ').pop())+(p.ok?'':`<p class="key" style="margin:0">In the game you played ${esc(p.san)}.${p.r?` Rated about ${p.r}.`:''}</p>`)+next}
+      }else{draw($('b3'),{p:apply(f,D.u),white:W,last:two(D.u),slide:D.u});h=say(1,p.ok?'Good move':D.miss?'That is the move':D.u===p.best?'You found it':'Also good')+why(p.ok?`No single move stands out here. ${p.names.slice(0,-1).join(', ')} and ${p.names[p.names.length-1]} are all good.`:p.why.split('. ').pop())+(p.ok&&!p.r?'':`<p class="key" style="margin:0">${p.ok?'':`In the game you played ${esc(p.san)}. `}${p.r?`Rated about ${p.r}.`:''}</p>`)+next}
     }else{
       const m=byId[p.m],x=D.v.line?lines(m,D.v):null,L=p.line.slice(0,D.n).map(q=>q[1]);if(D.out)L.push(uci(m.yours[1]));
       const u=L[L.length-1],mine=esc(nm(m.no-(p.line.length-D.n)/2,D.n?p.line[D.n-1][0]:'')),off=D.busy?' disabled':'';
